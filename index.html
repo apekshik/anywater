@@ -1,0 +1,587 @@
+<!doctype html><html lang="en"><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>AnyWater / Vesper Reach</title><meta name="description" content="Play with Glass, Breeze and Surge in a live ocean at dusk. Adjust wind chop, speed, crests, ripple detail and foam.">
+<meta property="og:image" content="https://apekshik.github.io/anywater/cover.jpg"><style>
+*{box-sizing:border-box}body{margin:0;background:#142931;color:#fff;font:14px system-ui,sans-serif;overflow:hidden}
+canvas{position:fixed;inset:0;z-index:-1;touch-action:none}header,footer{position:fixed;left:0;right:0;padding:4vh 4vw;display:flex;align-items:center;justify-content:space-between;pointer-events:none}
+header{top:0;background:linear-gradient(#041521a8,transparent)}footer{bottom:0;background:linear-gradient(transparent,#031c28d6);padding-top:10vh;gap:15px;flex-wrap:wrap}
+h1{font:normal clamp(22px,3vw,42px) Georgia;margin:0 0 .2em}small{font-size:10px;letter-spacing:.23em}
+select{border:1px solid #fff6;background:#08212bd9;padding:10px 16px;border-radius:26px;color:white;font:inherit}select,button,input{pointer-events:auto;cursor:pointer;accent-color:#f8f2dd}button{background:#07243280;color:white;border:1px solid #fff6;border-radius:44px;font:inherit;padding:10px 18px}button[aria-pressed=true],button:hover{color:#102c35;background:#fff9eb}input{flex:1;min-width:90px}
+#note{position:fixed;top:48%;width:100%;text-align:center;pointer-events:none}
+@media(max-width:640px){button{padding:8px 12px;font-size:13px}footer{justify-content:center}#timeline{order:3;flex-basis:95%}}
+details{position:fixed;right:4vw;top:calc(4vh + 65px);width:min(258px,92vw);max-height:calc(80vh - 128px);overflow:auto;border:1px solid #f0fbff3b;background:#061a25d9;padding:14px 18px;border-radius:16px;box-shadow:0 6px 28px #00152522;backdrop-filter:blur(18px)}
+summary{cursor:pointer;letter-spacing:.045em;color:#ffeabe}details:not([open]){width:auto}
+label{display:grid;grid-template-columns:1fr auto;row-gap:6px;font-size:13px;margin-top:16px}
+output{font-variant-numeric:tabular-nums;color:#ffeabe}details input{margin:0;width:100%;grid-column:1/-1;accent-color:#ffd995}
+#reset{font-size:12px;padding:6px 12px;margin-top:16px}
+@media(max-height:540px){details{top:1vh;right:25vw;max-height:64vh;overflow:auto}}
+body{background:#091d27 url(cover.jpg) center/cover fixed}
+header{align-items:flex-start;gap:12px}h1{font-size:36px}
+header a{pointer-events:auto;color:#fff;text-decoration:none;border:1px solid #fff6;border-radius:32px;padding:11px 17px;background:#08212bad;white-space:nowrap}
+header a:hover{background:#ffefd7;color:#14242c}
+header select{margin-left:auto;max-width:42vw}
+#note{background:#061a25de;border:1px solid #fff3;border-radius:14px;padding:16px;width:auto;max-width:86vw;left:50%;transform:translateX(-50%)}
+#note:empty{display:none}
+@media(max-width:760px){header{padding-top:16px;flex-wrap:wrap}h1{font-size:25px}header small{font-size:9px}header a{font-size:13px;padding:9px 12px}header select{position:fixed;left:4vw;top:80px;max-width:49vw;font-size:12px;margin-left:0}details{top:80px;max-height:calc(100dvh - 240px);padding:10px 13px}details[open]{top:128px}footer{gap:9px;padding:32px 3vw 18px}label{margin-top:10px}#states button,#play{padding:9px 12px}}
+@media(max-height:520px){header{padding:10px 2vw}header small{display:none}header select{top:8px;left:34vw;width:28vw;position:fixed}header a{font-size:12px;padding:9px}details,details[open]{top:57px;right:2vw;max-height:calc(100dvh - 146px)}footer{padding:6px 2vw;gap:5px}#timeline{order:0;flex:1}}
+</style><header><div><h1>AnyWater</h1><small>VESPER REACH &nbsp; / &nbsp; THREE.JS</small></div><select id="view" aria-label="Camera">
+<option>Overlook · 2.72 m</option><option>Waterline · 1.17 m</option><option>Close up · 0.43 m</option><option>Aerial · 28 m</option><option>Dusk · 1.64 m</option><option>Wave faces · 1.95 m</option>
+</select><a href="compare/index.html">Compare engines ↗</a></header>
+<details open><summary>Water controls</summary>
+<label>Wind chop <output for="chop"></output><input type="range" id="chop" min="0" max="1.6" step=".05"></label>
+<label>Speed <output for="speed"></output><input type="range" id="speed" min="0" max="2" step=".05"></label>
+<label>Crest sharpness <output for="sharpness"></output><input type="range" id="sharpness" min=".5" max="2.25" step=".05"></label>
+<label id="ripples">Ripple detail <output for="detail"></output><input type="range" id="detail" min="0" max="1.6" step=".05"></label>
+<label>Surface foam <output for="foam"></output><input type="range" id="foam" min="0" max="2" step=".05"></label>
+<button id="reset">Reset Glass</button></details>
+<footer><div id="states"><button>Glass</button> <button>Breeze</button> <button>Surge</button></div>
+<input id="timeline" type="range" min="0" max="5.999" value="0" step=".001" aria-label="Time in seconds"><button id="play">Pause</button></footer><div id="note">Loading the tide…</div>
+<script src="three.js"></script><script>const profiles={
+  "Glass": {
+    "scale": 0.06,
+    "ripple": 0.085,
+    "foam": 0.06
+  },
+  "Breeze": {
+    "scale": 0.399,
+    "ripple": 0.27,
+    "foam": 0.86
+  },
+  "Surge": {
+    "scale": 1.01,
+    "ripple": 0.68,
+    "foam": 1.2
+  }
+},defaults={
+  "Glass":  {"speed": 0.6, "sharpness": 1.55, "foam": 0.8},
+  "Breeze": {"speed": 1, "sharpness": 1, "foam": 1},
+  "Surge":  {"speed": 1, "sharpness": 1, "foam": 1}
+}
+;</script><script>
+const T=THREE,vec=T.Vector3,scene=new T.Scene(),cam=new T.PerspectiveCamera(42,1,.035,2000)
+window.addEventListener('error',()=>{document.getElementById('note').textContent='Live water needs WebGL 2. Try Compare engines to watch the film.'})
+const r=new T.WebGLRenderer({antialias:innerWidth>760})
+document.body.appendChild(r.domElement)
+const play=document.querySelector('#play'),view=document.querySelector('#view');const small=document.querySelector('small'),note=document.querySelector('#note'),slider=document.querySelector('#timeline')
+for(const cfg of Object.values(defaults)){cfg.detail=1;cfg.chop=1}
+const tuning=structuredClone(defaults),knobs=document.querySelectorAll('details input'),reset=document.querySelector('#reset')
+if(innerHeight<540 || innerWidth<761)document.querySelector('details').open=false
+function sync(){
+ const cfg=tuning[selected]
+ for(const el of knobs){
+  el.parentElement.style.display=cfg[el.id]===undefined?'none':'grid'
+  if(cfg[el.id]===undefined)continue
+  el.value=cfg[el.id]
+  el.previousElementSibling.value=cfg[el.id].toFixed(2)+'×'
+ }
+ reset.textContent='Reset '+selected
+ U.chopGain.value=cfg.chop
+ U.rippleDetail.value=cfg.detail??1
+ U.crestShape.value=cfg.sharpness
+ U.foamLevel.value=cfg.foam
+}
+const U={chopGain:{value:1},rippleDetail:{value:1},crestShape:{value:1},foamLevel:{value:1},clock:{value:0},strength:{value:1},wind:{value:0},Waves:{value:null}}
+const common=`
+uniform sampler2D Waves, Roll, Chop, Facets, Ripples, Bed, Grain, Cliffs, Horizon;
+uniform float clock,strength,wind,crestShape,foamLevel,rippleDetail,chopGain;
+varying vec3 point;
+varying vec2 rest;
+#define READ(tex,uv) textureLod(tex,uv,0.)
+// World coordinates in metres, +Z up. HLSL and GLSL share the same optical model.
+vec2 mapUV(vec2 p){return clamp(p/56.+.5,vec2(.00052,.00052),vec2(.99948,.99948));}
+vec4 bed(vec2 p){return READ(Bed,mapUV(p));}
+vec4 grain(vec2 uv){return READ(Grain,fract(uv)*.998+.001);}
+vec4 sampleAt(vec2 p,float f){
+ vec2 tile=vec2(f-12.*floor(f/12.),floor(f/12.));
+ return READ(Waves,(clamp(mapUV(p),vec2(.0016,.0016),vec2(.9984,.9984))+tile)/vec2(12.,8.));
+}
+// The central non-periodic field only contributes inside the simulated cove.
+vec4 sea(vec2 p,float t,float strength){
+ float i=(t*16.-96.*floor(t/6.));
+ float j=floor(i);
+ vec4 a=mix(sampleAt(p,j),sampleAt(p,j<95.?j+1.:0.),fract(i));
+ a.xyz=(a.xyz-.5)*4.*strength;
+ return a*(1.-smoothstep(21.,28.,max(abs(p.x),abs(p.y))));
+}
+// Use one continuous mesh with camera-relative density. Map the inner
+// 3 cm cells into a wide skirt without stitching separate LOD boundaries.
+vec2 gridXY(vec2 p,vec3 eye){
+ vec2 a=abs(p)/84.;
+ vec2 a2=a*a;
+ return eye.xy+p*(.285+.98*a2+6.2*a2*a2*a2);
+}
+vec2 tileUV(vec2 uv,float frame,float res,float rows){
+ vec2 cell=vec2(frame-12.*floor(frame/12.),floor(frame/12.));
+ return (cell+(1.+fract(uv)*res)/(res+2.))/vec2(12.,rows);
+}
+vec4 pairUV(vec2 uv,float t){
+ float f=floor((t*16.-96.*floor(t/6.)));
+ return vec4(tileUV(uv,f,256.,8.),tileUV(uv,f<95.?f+1.:0.,256.,8.));
+}
+// Refract wave fronts gently in world metres. Neither the domain nor
+// the relative phases of the two short bands depend on the camera.
+vec4 bends(vec2 p){
+ return vec4(.38*p.x+.31*p.y,-.67*p.x+.43*p.y+2.,-.29*p.x+.36*p.y+1.2,.59*p.x+.64*p.y);
+}
+vec2 basin(vec2 p){
+ vec4 a=sin(bends(p));
+ return p+.52*(a.xz+.48*a.yw);
+}
+// Transpose Jacobian of basin() maps the gradient back to the rest grid.
+vec2 faceSlope(vec2 p,vec2 g){
+ vec4 c=cos(bends(p))*vec4(.52,.2496,.52,.2496);
+ return g+g.x*(c.x*vec2(.38,.31)+c.y*vec2(-.67,.43))
+         +g.y*(c.z*vec2(-.29,.36)+c.w*vec2(.59,.64));
+}
+vec2 unturn(vec2 d){return vec2(.8*d.x-.6*d.y,.6*d.x+.8*d.y);}
+vec2 sideUV(vec2 p,float s){return vec2(.8*p.x+.6*p.y,.8*p.y-.6*p.x)/9.7+vec2(.73,.31)*s;}
+vec2 weights(vec2 p){
+ float a=.69+.27*sin(.193*p.x-.256*p.y+.76*sin(.415*p.y));
+ return vec2(cos(a),sin(a));
+}
+vec2 rollUV(vec2 p,float s){return p/47.+vec2(.13,.71)*s;}
+vec2 chopUV(vec2 p,float s){return p/8.+vec2(.59,.23)*s;}
+vec2 crossUV(vec2 p,float s){return vec2(.8*p.x+.6*p.y,.8*p.y-.6*p.x)/68.+vec2(.28,.44)*s;}
+vec3 gains(vec2 p,float s){
+ float openSea=smoothstep(17.,30.,max(abs(p.x),abs(p.y)));
+ float gustMask=grain(p*vec2(.024,.043)+.32).a;
+ float shelter=mix(smoothstep(-.36,1.9,(bed(p).g-.5)*20.),1.,openSea);
+ float wind=sqrt(s);
+ return vec3((1.02*s+.225*wind)*(.60+.4*shelter),
+   chopGain*(.145+1.13*wind+.27*(1.-smoothstep(.06,.30,s)))*(.56+.85*gustMask)*(.55+.45*shelter),
+   (.19+.66*openSea)*s);
+}
+vec4 rollAt(vec2 uv,float t){
+ vec4 q=pairUV(uv,t);
+ return mix(READ(Roll,q.xy),READ(Roll,q.zw),fract(t*16.));
+}
+vec4 chopAt(vec2 uv,float t){
+ vec4 q=pairUV(uv,t);
+ return mix(READ(Chop,q.xy),READ(Chop,q.zw),fract(t*16.));
+}
+float calmness(float s){return 1.-smoothstep(.06,.30,s);}
+void calmWave(vec2 p,float t,vec2 dir,float k,float omega,float amp,float phase,
+              inout vec3 motion,inout vec3 stretch,inout vec2 grad){
+ float theta=k*dot(p,dir)-omega*t+phase;
+ float lift=amp*cos(theta);
+ float travel=-amp*sin(theta);
+ motion+=vec3(dir*travel,lift);
+ grad+=dir*(travel*k);
+ stretch-=vec3(dir.x*dir.x,dir.y*dir.y,dir.x*dir.y)*(k*lift);
+}
+void calmTrain(vec2 p,float t,float s,out vec3 motion,out vec2 slope){
+ motion=vec3(0.,0.,0.);
+ slope=vec2(0.,0.);
+ if(s>=.30)return;
+ vec3 stretch=vec3(0.,0.,0.);
+ vec2 grad=vec2(0.,0.);
+ vec2 q=basin(p);
+  calmWave(q,t,vec2(0.207911691,0.978147601),1.788579346,4.188790205,0.021600000,1.130000000,motion,stretch,grad);
+ calmWave(q,t,vec2(-0.292371705,0.956304756),1.788579346,4.188790205,0.016800000,3.300000000,motion,stretch,grad);
+ calmWave(q,t,vec2(0.798635510,0.601815023),1.788579346,4.188790205,0.012296341,6.080000000,motion,stretch,grad);
+ calmWave(q,t,vec2(-0.438371147,0.898794046),2.794655227,5.235987756,0.012960000,4.120000000,motion,stretch,grad);
+ calmWave(q,t,vec2(-0.845541504,0.533909698),2.794655227,5.235987756,0.010080000,8.600000000,motion,stretch,grad);
+ calmWave(q,t,vec2(0.226311312,0.974055024),2.794655227,5.235987756,0.007377805,10.800000000,motion,stretch,grad);
+ calmWave(q,t,vec2(0.629320391,0.777145961),2.794655227,5.235987756,0.008640000,2.330000000,motion,stretch,grad);
+ calmWave(q,t,vec2(0.079155056,0.996862316),2.794655227,5.235987756,0.006720000,9.120000000,motion,stretch,grad);
+ calmWave(q,t,vec2(0.970967515,0.239211379),2.794655227,5.235987756,0.004918536,10.740000000,motion,stretch,grad);
+ calmWave(q,t,vec2(0.052335956,0.998629535),4.024303527,6.283185307,0.010080000,0.480000000,motion,stretch,grad);
+ calmWave(q,t,vec2(-0.561939016,0.827178664),4.024303527,6.283185307,0.007840000,9.580000000,motion,stretch,grad);
+ calmWave(q,t,vec2(0.618956876,0.785424971),4.024303527,6.283185307,0.005738292,10.620000000,motion,stretch,grad);
+ calmWave(q,t,vec2(-0.731353702,0.681998360),5.477524246,7.330382858,0.006840000,3.640000000,motion,stretch,grad);
+ calmWave(q,t,vec2(-0.998555487,0.053730255),5.477524246,7.330382858,0.005320000,15.050000000,motion,stretch,grad);
+ calmWave(q,t,vec2(-0.236498997,0.971631733),5.477524246,7.330382858,0.003893841,15.510000000,motion,stretch,grad);
+ calmWave(q,t,vec2(0.484809620,0.874619707),7.154317382,8.377580410,0.006120000,5.960000000,motion,stretch,grad);
+ calmWave(q,t,vec2(-0.235990219,0.971755430),7.154317382,8.377580410,0.004760000,19.680000000,motion,stretch,grad);
+ calmWave(q,t,vec2(0.869494930,0.493941867),7.154317382,8.377580410,0.003483963,19.560000000,motion,stretch,grad);
+ calmWave(q,t,vec2(0.484809620,-0.874619707),7.154317382,8.377580410,0.003600000,3.320000000,motion,stretch,grad);
+ calmWave(q,t,vec2(0.963068637,-0.269256011),7.154317382,8.377580410,0.002800000,19.350000000,motion,stretch,grad);
+ calmWave(q,t,vec2(-0.008377482,-0.999964908),7.154317382,8.377580410,0.002049390,18.650000000,motion,stretch,grad);
+ calmWave(q,t,vec2(-0.207911691,0.978147601),9.054682937,9.424777961,0.004320000,1.050000000,motion,stretch,grad);
+ calmWave(q,t,vec2(-0.866983738,0.498336430),9.054682937,9.424777961,0.003360000,19.390000000,motion,stretch,grad);
+ calmWave(q,t,vec2(0.268247341,0.963350074),9.054682937,9.424777961,0.002459268,18.110000000,motion,stretch,grad);
+ calmWave(q,t,vec2(0.829037573,0.559192903),11.178620910,10.471975512,0.003168000,3.810000000,motion,stretch,grad);
+ calmWave(q,t,vec2(0.089937300,0.995947429),11.178620910,10.471975512,0.002464000,24.460000000,motion,stretch,grad);
+ calmWave(q,t,vec2(0.989374077,0.145392351),11.178620910,10.471975512,0.001803463,22.600000000,motion,stretch,grad);
+ calmWave(q,t,vec2(-0.559192903,0.829037573),13.526131301,11.519173063,0.003200000,0.730000000,motion,stretch,grad);
+ calmWave(q,t,vec2(0.275637356,0.961261696),16.097214110,12.566370614,0.003800000,3.340000000,motion,stretch,grad);
+ calmWave(q,t,vec2(-0.777145961,0.629320391),18.891869337,13.613568166,0.003100000,4.950000000,motion,stretch,grad);
+ calmWave(q,t,vec2(0.515038075,0.857167301),21.910096983,14.660765717,0.002800000,0.410000000,motion,stretch,grad);
+ calmWave(q,t,vec2(0.087155743,0.996194698),25.151897047,15.707963268,0.002200000,2.090000000,motion,stretch,grad);
+ calmWave(q,t,vec2(-0.390731128,0.920504853),28.617269529,16.755160819,0.001900000,5.820000000,motion,stretch,grad);
+ calmWave(q,t,vec2(0.965925826,0.258819045),32.306214429,17.802358370,0.001500000,3.100000000,motion,stretch,grad);
+ calmWave(q,t,vec2(-0.207911691,0.978147601),36.218731747,18.849555922,0.001500000,4.760000000,motion,stretch,grad);
+ calmWave(q,t,vec2(0.587785252,0.809016994),44.714483638,20.943951024,0.001100000,3.930000000,motion,stretch,grad);
+ float ocean=smoothstep(21.,28.,max(abs(p.x),abs(p.y)));
+ float exposure=mix(smoothstep(-.45,2.1,(bed(p).g-.5)*20.),1.,ocean);
+ float amplitude=calmness(s)*(.36+.64*exposure);
+ // Narrow the high side of each passing wave group, with broad troughs.
+ // The derivative of the height remap is applied before the Jacobian.
+ float h=motion.z/.031;
+ grad*=.955+.53*tanh(h);
+ motion.z=.955*motion.z+.01643*log(cosh(h))-.0048;
+ motion*=amplitude;
+ motion.xy*=1.11;
+ stretch=stretch*(amplitude*1.11)+vec3(1.,1.,0.);
+ float detJ=stretch.x*stretch.y-stretch.z*stretch.z;
+ slope=amplitude*(stretch.yx*grad-stretch.z*grad.yx)/max(.28,detJ);
+}
+vec3 baseSea(vec2 p,float t,float s){
+ vec4 h=sea(p,t,s);
+ vec3 g=gains(p,s);
+ vec2 q=basin(p),blendW=weights(p);
+ vec3 a=(rollAt(rollUV(q,s),t).xyz-.5)*1.18;
+ vec3 b=(chopAt(chopUV(q,s),t).xyz-.5)*.202;
+ vec3 other=(chopAt(sideUV(q,s),t+2.3125).xyz-.5)*.202;
+ b=b*blendW.x+vec3(unturn(other.xy),other.z)*blendW.y;
+ vec3 r=(rollAt(crossUV(p,s),t).xyz-.5)*1.18;
+ vec3 c=vec3(.8*r.x-.6*r.y,.6*r.x+.8*r.y,r.z);
+ return vec3(.41*h.yz,h.x)+a*g.x+b*g.y+c*g.z;
+}
+// Positive heights bend upwards while troughs retain the original depth.
+vec2 peak(float z,float s){
+ float h=max(0.,z);
+ float w=h/(h+.032+.28*s);
+ float k=clamp(crestShape,.5,2.25)-1.;
+ return vec2(z+k*h*w,1.+k*w*(2.-w));
+}
+vec3 offsetSea(vec2 p,float t,float s){
+ vec3 motion; vec2 tilt;
+ calmTrain(p,t,s,motion,tilt);
+ vec3 d=baseSea(p,t,s)+motion;
+ d.z=peak(d.z,s).x;
+ return d;
+}
+vec4 facetAt(vec2 uv,float t){
+ vec4 q=pairUV(uv,t);
+ return (mix(READ(Facets,q.xy),READ(Facets,q.zw),fract(t*16.))-.5)*1.6;
+}
+vec4 rippleAt(vec2 uv,float t){
+ float f=floor((t*32.-192.*floor(t/6.)));
+ vec2 a=tileUV(uv,f,128.,16.);
+ vec2 b=tileUV(uv,f<191.?f+1.:0.,128.,16.);
+ return (mix(READ(Ripples,a),READ(Ripples,b),fract(t*32.))-.5)*.86;
+}
+vec3 sky(vec3 d){
+ vec2 coords=vec2(.5+atan(d.x,d.y)/6.2831853,.5-asin(clamp(d.z,-1.,1.))/3.14159265);
+ vec4 atmosphere=READ(Horizon,coords);
+ return atmosphere.rgb*atmosphere.a*6.;
+}
+float elevation(vec2 p){return bed(p).r*20.-7.;}
+float crest(vec2 p,float t,float power){return offsetSea(p,t,power).z;}
+vec3 landColor(vec3 p,float t,float strength){
+ vec2 uv=mapUV(p.xy);
+ vec3 c=READ(Cliffs,uv).rgb;
+ float w=crest(p.xy,t,strength);
+ float wet=1.-smoothstep(.06,.36+strength*.4,p.z-max(.02,w*.78));
+ vec2 uvw=p.xy*vec2(.39,.24)+p.z*vec2(.081,.34);
+ vec4 n=grain(uvw*.23);
+ float g=grain(uvw+.025*n.xy).b;
+ vec4 band=grain(p.xy*.22+vec2(.06,.91)*p.z);
+ float crack=1.-smoothstep(.0,.09,abs(band.g+.14*g-.42));
+ c*=.47+.33*n.r+.28*g+.17*n.a+.42*band.r-.16*crack;
+ float layer=sin(dot(p,vec3(-6.,-9.,36.))+.79*g+1.53*n.r);
+ c*=.954+.12*layer;
+ c+=vec3(.037,.032,.02)*smoothstep(.63,.87,n.a)*band.r;
+ c*=mix(vec3(1.,1.,1.),vec3(.36,.443,.53),wet);
+ return c;
+}
+vec3 shadeRock(vec3 p,vec3 eye,float t,float strength){
+ float fog=1.-exp(-length(p-eye)*.0045);
+ return mix(landColor(p,t,strength),vec3(.48,.461,.495),fog*.62);
+}
+vec3 shadeSea(vec2 rest,vec3 eye,float t,float strength,float breeze,float footprint){
+ float calm=calmness(strength);
+ vec3 motion; vec2 tilt;
+ calmTrain(rest,t,strength,motion,tilt);
+ vec3 p=vec3(rest,0.)+baseSea(rest,t,strength)+motion;
+ vec2 shape=peak(p.z,strength);
+ p.z=shape.x;
+ vec3 v=normalize(eye-p);
+ float dist=length(eye-p);
+ vec4 coast=bed(p.xy);
+ float offshore=smoothstep(26.,31.,max(abs(p.x),abs(p.y)));
+ float shore=mix((coast.g-.5)*20.,10.,offshore);
+ float depth=mix(max(0.,p.z+7.-coast.r*20.),6.,offshore);
+ vec4 field=sea(rest,t,strength);
+ float cycle=t*1.04719755;
+ vec2 orbit=vec2(cos(cycle),sin(cycle));
+ vec2 uv=p.xy*vec2(.076,.145);
+ vec4 streak=grain(p.xy*vec2(.032,.063)+orbit*.023);
+ vec4 wind=grain(uv+.038*orbit+.018*streak.xy);
+ float gust=smoothstep(.19,.78,streak.a);
+ // Resolve steep faces in geometry, then convert unresolved slopes to
+ // a broader specular lobe as the projected pixel footprint increases.
+ vec3 g=gains(rest,strength);
+ vec2 domain=basin(rest),blendW=weights(rest);
+ vec2 u=rollUV(domain,strength),w=chopUV(domain,strength);
+ vec2 side=sideUV(domain,strength);
+ vec2 longSlope=facetAt(u,t).xy;
+ vec2 crossSlope=facetAt(crossUV(rest,strength),t).xy;
+ vec2 shortSlope=facetAt(w,t).zw*blendW.x+
+   unturn(facetAt(side,t+2.3125).zw)*(blendW.y*8./9.7);
+ // The unmodified pixel footprint controls resolved detail. The larger
+ // distance floor below is only for silhouettes, haze and reflected light.
+ // The Breeze preset keeps its own swell and crest shape. Only the
+ // near-field slope bands are shared with Glass.
+ float fineBand=1.-smoothstep(.4,.85,strength);
+ float microGain=clamp(rippleDetail,0.,1.6)*sqrt(chopGain);
+ float detailFoot=max(footprint,dist*.00048);
+ float faceOn=smoothstep(.09,.32,v.z);
+ float visibilityBand=.24+.76*faceOn;
+ footprint=mix(min(footprint,.0035*dist+.002),max(footprint,dist*.00135),calm);
+ float chopVis=(1.-smoothstep(.053,.39,footprint))*(1.-smoothstep(46.,119.,dist));
+ float fineVis=1.-smoothstep(.013,.077,footprint);
+ float capVis=1.-smoothstep(.004,.023,footprint);
+ vec2 slope=tilt*(1.-smoothstep(.023,.31,footprint))+longSlope*g.x;
+ slope+=shortSlope*(g.y*chopVis);
+ slope=shape.y*(faceSlope(rest,slope)+field.yz+unturn(crossSlope)*(.691*g.z));
+ float ripple=microGain*(.30+1.28*sqrt(breeze))*(.48+.81*gust)*mix(1.,.84+.17*visibilityBand,fineBand);
+ fineVis=mix(fineVis,1.-smoothstep(.007+.005*visibilityBand,.027+.028*visibilityBand,detailFoot),fineBand);
+ capVis=mix(capVis,1.-smoothstep(.001+.003*visibilityBand,.009+.010*visibilityBand,detailFoot),fineBand);
+ vec2 drift=mix(rest,domain,.54)+.021*wind.xy+.067*field.yz;
+ vec2 windlet=rippleAt(drift/1.24,t).xy;
+ if(fineBand>0.){
+   // Rotate a second short wave train into the view. Resolve its faces
+   // close to the eye and suppress the fastest glints toward the horizon.
+   vec2 second=rippleAt(vec2(drift.y,-drift.x)/1.24,t).xy;
+   windlet+=.89*fineBand*vec2(-second.y,second.x);
+   // Group the fine ripples around compressing crests. A reflected
+   // source breaks up with the moving surface, with no screen-space noise.
+   float ridge=smoothstep(-.012,.041,mix(.24*p.z,motion.z,calm));
+   vec2 cap=rippleAt(vec2(drift.y,-drift.x)/.39,t).zw;
+   windlet+=fineBand*(.26+.21*ridge)*capVis*vec2(-cap.y,cap.x);
+   windlet*=1.+fineBand*(.42*ridge-.13);
+ }
+ slope+=ripple*(fineVis*windlet+(.63-.04*fineBand)*capVis*rippleAt(drift/.39,t).zw);
+ if(fineBand>0.){
+   // Fine facets move with the wave orbits and break up the specular edges.
+   vec2 skin=domain+.29*mix(p.xy-rest,motion.xy,calm)+.038*wind.xy+.014*orbit;
+   vec2 crossGrain=grain(skin*vec2(.63,.92)).rg-.5;
+   float skinVis=1.-smoothstep(.005,.020,detailFoot);
+   float skinAmount=microGain*fineBand*visibilityBand*(.82+.44*gust);
+   slope+=crossGrain*(.23*skinVis*skinAmount);
+   // Resolve centimetre-scale wind wrinkles only on nearby wave faces.
+   // The oblique sample is from the moving capillary spectrum.
+   vec2 wrinkled=vec2(.8*skin.x+.6*skin.y,.8*skin.y-.6*skin.x);
+   vec2 fine=unturn(rippleAt(wrinkled/.202,t+1.8125).zw);
+   float tiny=1.-smoothstep(.002,.0085,detailFoot);
+   slope+=fine*(.44*tiny*skinAmount);
+ }
+ float variance=.0216*g.y*g.y*(1.-chopVis*chopVis)+.0072*ripple*ripple*(1.-fineVis*fineVis+.397*(1.-capVis*capVis));
+ vec3 N=normalize(vec3(-slope,1.));
+ vec3 R=reflect(-v,N);
+ vec3 env=min(sky(vec3(R.xy,abs(R.z))),vec3(1.15,1.05,.9));
+ if(fineBand>0.){
+   // Integrate the cone of reflected directions across the sharp skyline.
+   float spread=.014+min(.077,sqrt(variance)+.28*footprint);
+   vec3 up=min(sky(vec3(R.xy,abs(R.z+spread))),vec3(1.15,1.05,.9));
+   vec3 down=min(sky(vec3(R.xy,abs(R.z-spread))),vec3(1.15,1.05,.9));
+   env=mix(env,(up+down+env)*.333333,fineBand);
+ }
+ env=mix(vec3(.065,.125,.164)+.33*env,env,smoothstep(-.13,.055,R.z));
+ // March toward the actual rock surface on the reflected ray.
+ if(fineBand>0.){
+   // A grazing reflection sees a range of terrain angles. Soft coverage
+   // avoids toggling a whole pixel each time one distant sample hits land.
+   float coverageRock=0.;
+   float distanceRay=.09;
+   float cone=.047+min(.12,1.55*sqrt(variance));
+   for(int k=0;k<30;k++){
+     vec3 q=p+R*distanceRay;
+     if(max(abs(q.x),abs(q.y))>27.92)break;
+     float margin=(elevation(q.xy)-q.z)/(.12+distanceRay);
+     float weight=smoothstep(-cone,cone,margin)*smoothstep(-.4,.28,q.z);
+     coverageRock=max(coverageRock,weight*(1.-smoothstep(12.,25.,distanceRay)));
+     distanceRay*=1.215;
+   }
+   env=mix(env,vec3(.104,.121,.14)+.058*env,.91*coverageRock);
+ }else{
+ float stepSize=.035;
+ float d=.06;
+ for(int k=0;k<23;k++){
+   vec3 q=p+R*d;
+   if(max(abs(q.x),abs(q.y))>27.92)break;
+   if(q.z<elevation(q.xy) && q.z>-.28){
+    float hit=smoothstep(-.28,.15,q.z)*(1.-smoothstep(11.,20.,d));
+    env=mix(env,mix(landColor(q,t,strength),vec3(.12,.15,.18),.24),.89*hit);
+    break;
+   }
+   d+=stepSize;
+   stepSize*=1.216;
+ }
+ }
+ // Reflected rays below the horizon see the shadowed back of the
+ // next wave. Keep the bright sky only on facets with a clear view.
+ if(calm>0.){
+   float clear=smoothstep(-.13,.093,R.z);
+   vec3 trough=vec3(.023,.050,.059)+env*.176;
+   env=mix(env,mix(trough,env,clear),.84*calm);
+ }
+ float F=.021+.979*pow(1.-clamp(dot(v,N),0.,1.),5.);
+ float shallow=exp(-depth*.7);
+ float lit=smoothstep(-.18,.67,p.z+.36*(N.z-.9)-N.y*.35);
+ vec3 body=mix(vec3(.024,.065,.09),vec3(.059,.229,.239),lit*.58+shallow*.35);
+ // At steep viewing angles the sun is outside the reflection cone.
+ // Transmitted light is strongest on the backlit faces and thin crests.
+ float fromAbove=smoothstep(.17,.78,v.z);
+ float backlit=clamp(.16+2.9*dot(N.xy,vec2(.22,1.))+.51*p.z,0.,1.);
+ float crestLight=smoothstep(-.085,.245,p.z+.35*longSlope.y*g.x);
+ float scatter=(.14+.86*backlit)*(.42+.58*crestLight);
+ body+=vec3(.026,.175,.174)*scatter*(.34+1.01*fromAbove);
+ body+=calm*vec3(.008,.078,.070)*smoothstep(-.018,.067,p.z)*(.36+.64*backlit);
+ body+=vec3(.009,.104,.095)*exp(-depth*.30)*fromAbove;
+ vec3 bedCol=READ(Cliffs,mapUV(p.xy+.18*depth*slope)).rgb;
+ body=mix(body,bedCol*vec3(.44,.87,.9)+vec3(.012,.08,.092),exp(-depth*1.32)*.83);
+ body*=.64+.36*smoothstep(.1,4.8,shore);
+ vec3 sun=normalize(vec3(.097,1.,.093));
+ float glint=clamp(dot(sun,R),0.,1.);
+ float width=.00052+variance*.88+.00028*calm;
+ float sparkle=exp((glint-1.)/width)*(.0011/width)+pow(glint,112.)*.051;
+ sparkle*=mix(.26+.33*calm,1.,gust);
+ float visibility=1.-.73*smoothstep(0.,1.,1.-shore*.34);
+ sparkle*=visibility;
+ vec3 col=sqrt(max(vec3(0.,0.,0.),mix(body*body,env*env,F)+vec3(1.,.60,.264)*sparkle*(.64+1.18*calm)));
+ if(calm>0.){
+   // The disc is already present in the panorama. Fit one filtered
+   // solar reflection in slope space and retain only the surrounding sky.
+   vec3 H=normalize(v+sun);
+   float nh=max(.001,dot(N,H));
+   float nv=max(.001,dot(N,v));
+   float nl=max(.0,dot(N,sun));
+   float vh=clamp(dot(v,H),0.,1.);
+   float microVar=.00035+variance*.54+min(.002,footprint*.032);
+   float delta=max(0.,1.-nh*nh);
+   // Most facets are smooth. A smaller population of rougher facets
+   // catches the same disc across the shoulders of the reflection path.
+   float roughVar=microVar+.004;
+   float tanSq=delta/(nh*nh);
+   float distribution=mix(exp(-.5*tanSq/microVar)/microVar,
+                          exp(-.5*tanSq/roughVar)/roughVar,.31)/(6.2831853*nh*nh*nh*nh);
+   float maskV=2.*nv/(nv+sqrt(nv*nv+2.*microVar));
+   float maskL=2.*nl/(nl+sqrt(nl*nl+2.*microVar));
+   float fresnelSun=.021+.979*pow(1.-vh,5.);
+   float highlights=distribution*fresnelSun*maskV*maskL/(4.*nv);
+   vec3 dusk=mix(pow(max(body,vec3(.0,.0,.0)),vec3(2.2,2.2,2.2)),
+                 pow(max(env,vec3(.0,.0,.0)),vec3(2.2,2.2,2.2)),F);
+   dusk+=vec3(1.,.60,.24)*(.151*highlights*visibility);
+   // Shoulder for compact glints. Middle tones retain the scene exposure.
+   vec3 excess=max(vec3(0.,0.,0.),dusk-.55);
+   dusk=dusk-excess+.45*excess/(excess+.45);
+   col=mix(col,pow(dusk,vec3(.454545,.454545,.454545)),calm);
+ }
+ // Stretched cells drift outwards on the return wash. Screen size never sets foam width.
+ vec2 flow=vec2(.052,.034)*orbit+.102*slope+.08*wind.xy;
+ vec4 froth=grain(p.xy*.103+flow);
+ float pores=grain(p.xy*.411+flow*.83+froth.xy*.075).b;
+ // The alpha channels contain decaying compression history. Couple
+ // each patch to its train and let the local wind break up long streaks.
+ float capA=chopAt(w,t).a*blendW.x;
+ float capB=chopAt(side,t+2.3125).a*blendW.y;
+ float breaking=max(rollAt(u,t).a,max(capA,capB)*.81*chopVis*chopGain);
+ float residue=smoothstep(.035,.63,breaking)*(.16+.55*smoothstep(.19,.78,grain(rest*vec2(.024,.043)+.32).a));
+ float white=max(field.a*1.18,breaking*smoothstep(.15,.85,strength)*.93);
+ float tendril=.78*froth.b+.49*pores+.34*wind.b;
+ float coverage=smoothstep(.52,1.02,white*.836+tendril-.157)*smoothstep(.004,.19,white);
+ coverage=max(coverage,smoothstep(.07,.52,white)*fromAbove*(.26+.44*froth.b));
+ float lip=(1.-offshore)*(1.-smoothstep(0.,.14+strength*.24,abs(shore)))*(.14+.60*froth.b)*min(1.,strength*2.8);
+ // The foam pattern rides with the parcel. Sampling it from the
+ // instantaneous wave slope made a surviving patch flicker as it tilted.
+ vec2 raft=rest+.012*orbit;
+ vec4 cells=grain(raft*.103);
+ float lace=grain(raft*.196+.044*cells.xy).b;
+ float detail=1.-smoothstep(.036,.105,footprint);
+ float filaments=smoothstep(.32,.71,cells.b*.65+lace*.55);
+ float film=residue*mix(.47,.16+1.26*filaments,detail);
+ // As the shot moves in, resolve the holes in the foam without changing
+ // the lifetime or bringing sub-pixel pores into the aerial view.
+ if(calm>0. && detailFoot<.012){
+   float poresFine=grain(raft*1.27+.028*cells.xy).b;
+   float holes=smoothstep(.15,.59,poresFine);
+   film*=mix(1.,.18+1.92*holes,1.-smoothstep(.002,.012,detailFoot));
+ }
+ coverage=clamp(max(max(coverage,lip),calm*film)*foamLevel,0.,1.);
+ vec3 foam=vec3(.72,.743,.773)*(.58+.44*pores+.18*wind.b-.16*N.y);
+ foam=mix(foam,vec3(.72,.743,.773)*(.86+.24*detail*(lace-.34)-.07*N.y),calm);
+ col=mix(col,foam,coverage);
+
+ // Low marine haze takes its colour from the sun-facing part of the sky.
+ vec3 horizon=sky(normalize(vec3(-v.xy,.0001)));
+ float mistLine=1.-smoothstep(.0,.026,abs(v.z));
+ float haze=mix(.12*smoothstep(26.,115.,dist),1.,max(
+    smoothstep(135.,480.,dist),mistLine*smoothstep(26.,93.,dist)));
+ col=mix(col,horizon,haze);
+ return col;
+}
+
+`
+const map={}
+async function load(name){
+ const bmp=await createImageBitmap(await (await fetch(name+'.png')).blob(),{premultiplyAlpha:'none',colorSpaceConversion:'none'})
+ const a=new T.Texture(bmp);a.generateMipmaps=false;a.minFilter=a.magFilter=T.LinearFilter;a.flipY=false;a.needsUpdate=true
+ 
+ return a
+}
+let selected='Breeze',angle=0,zoom=1,lower=false
+function state(name){
+ selected=name
+ view.options[2].textContent='Close up · '+(name==='Surge'?'1.02':'0.43')+' m'
+ sync()
+ U.Waves.value=map[name];U.strength.value=profiles[name].scale;U.wind.value=profiles[name].ripple
+ for(let b of document.querySelectorAll('#states button'))b.setAttribute('aria-pressed',b.textContent===name)
+}
+function mesh(geometry,vertex,fragment){
+ let m=new T.Mesh(geometry,new T.ShaderMaterial({uniforms:U,side:T.DoubleSide,vertexShader:common+'void main(){point=position;'+vertex+'gl_Position=projectionMatrix*viewMatrix*vec4(point,1.);}',fragmentShader:common+'void main(){gl_FragColor=vec4('+fragment+',1.);}'}))
+ m.frustumCulled=false;scene.add(m);return m
+}
+function resize(){
+ r.setPixelRatio(Math.min(devicePixelRatio,1.5,Math.sqrt(2100000/(innerWidth*innerHeight))));r.setSize(innerWidth,innerHeight)
+ cam.aspect=innerWidth/innerHeight;cam.updateProjectionMatrix()
+}
+function render(t){
+ U.clock.value=t;slider.value=t
+ let x=lower?-10.2:-12.4,y=lower?-12:-16,z=lower?1.17:2.72
+ let focus=new vec(lower?-6.25:-7.82,4,lower?.09:.49)
+ if(lower===2){x=-14.8;y=-13;z=selected==='Surge'?1.02:.43;focus.set(-12.9,-6.6,-.54)}
+ if(lower===3){x=-17;y=-12;z=28;focus.set(-13,2,0)}
+ if(lower===4){x=-24;y=-14;z=1.64;focus.set(-23.3,-6.8,0)}
+ if(lower===5){x=-24;y=-14;z=1.95;focus.set(-23.67,-9.6,0)}
+ let d=new vec(x,y,z).sub(focus).applyAxisAngle(new vec(0,0,1),angle).multiplyScalar(zoom)
+ cam.position.copy(focus).add(d);cam.up.set(0,0,1);cam.lookAt(focus)
+ cam.fov=(lower===5?14:lower===4?21:lower?39:41)*(cam.aspect<1?1.26:1);cam.updateProjectionMatrix()
+ r.render(scene,cam)
+}
+async function init(){
+ let ready=0
+ await Promise.all(['Cliffs','Bed','Grain','Horizon','Roll','Chop','Facets','Ripples',...Object.keys(profiles)].map(async k=>{
+  const tex=await load(k)
+  if(k in profiles)map[k]=tex
+  else U[k]={value:tex}
+  note.textContent='Loading water  ·  '+(++ready)+' / 11'
+ }))
+ state('Glass');lower=view.selectedIndex
+ mesh(new T.PlaneGeometry(55.93,55.93,768,768),'point.z=elevation(point.xy);','shadeRock(point,cameraPosition,clock,strength)')
+ mesh(new T.PlaneGeometry(168,168,1280,1280),
+ 'rest=gridXY(position.xy,cameraPosition);point=vec3(rest,0.)+offsetSea(rest,clock,strength);',
+ 'shadeSea(rest,cameraPosition,clock,strength,wind,max(length(dFdx(rest)),length(dFdy(rest))))')
+ mesh(new T.SphereGeometry(1450,36,24),'','sky(normalize(point-cameraPosition))')
+ addEventListener('resize',resize);resize()
+ let t=2,playing=!matchMedia("(prefers-reduced-motion: reduce)").matches,last=performance.now()
+ for(const el of knobs)el.oninput=()=>{tuning[selected][el.id]=+el.value;sync();render(t)}
+ reset.onclick=()=>{tuning[selected]={...defaults[selected]};sync();render(t)}
+ function pause(v){playing=!v;play.textContent=playing?'Pause':'Play'}
+ for(let b of document.querySelectorAll('#states button'))b.onclick=()=>{state(b.textContent);render(t)}
+ play.onclick=()=>pause(playing)
+ slider.oninput=()=>{pause(true);t=+slider.value;render(t)}
+ view.onchange=()=>{lower=view.selectedIndex;zoom=1;angle=0;render(t)}
+ const c=r.domElement
+ c.onpointerdown=e=>c.setPointerCapture(e.pointerId)
+ c.onpointermove=e=>{if(c.hasPointerCapture(e.pointerId)){angle=Math.max(-.33,Math.min(.46,angle-e.movementX*.004));render(t)}}
+ c.onwheel=e=>{zoom=Math.max(lower===2?.87:.52,Math.min(1.26,zoom+e.deltaY*.0007));render(t)}
+ function frame(ms){if(playing&&!document.hidden)t=(t+tuning[selected].speed*Math.max(0,Math.min(.12,(ms-last)*.001)))%6;last=ms;if(playing&&!document.hidden)render(t);requestAnimationFrame(frame)}
+ pause(!playing);note.textContent=''
+ window.proof=(name,sec,low=false,move=0)=>{pause(true);if(selected!==name)state(name);lower=low;angle=move*.081;zoom=1-move*.073;t=sec;render(t);return c.toDataURL('image/jpeg',.97)}
+ if(location.search.includes('capture')){document.querySelectorAll('header,footer,details').forEach(e=>e.remove());render(t)}
+ else {render(t);addEventListener('resize',()=>render(t));requestAnimationFrame(frame)}
+}
+init().catch(e=>{note.textContent="Unable to load live water. Reload or try Compare engines.";console.error(e)})
+</script></html>

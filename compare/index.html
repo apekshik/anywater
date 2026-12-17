@@ -1,0 +1,53 @@
+<!doctype html><html lang="en"><meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<title>AnyWater · Three engines, one camera</title>
+<meta name="description" content="Compare one ocean in Unreal Engine, Blender and Three.js from 43 cm above the waves to 28 metres.">
+<meta property="og:image" content="https://apekshik.github.io/anywater/cover.jpg">
+<style>
+*{box-sizing:border-box}body{background:#07151d;color:#fffaf1;margin:0;font:16px system-ui,sans-serif}
+main{min-height:100svh;display:flex;align-items:center;justify-content:center;gap:clamp(36px,7vw,145px);padding:3vh 4vw}
+video{display:block;height:min(94svh,77vw);background:#102832;aspect-ratio:16/27;cursor:pointer}
+aside{width:min(400px,42vw)}a,button{color:inherit;text-decoration:none}a:hover{color:#ffdc9c}
+a{display:inline-flex;gap:10px;align-items:center}
+h1{font:normal clamp(45px,5vw,84px)/1.02 Georgia,serif;letter-spacing:-.035em;margin:24px 0}
+p{line-height:1.5;color:#b5c8ce;max-width:38ch;margin:0 0 32px}
+small{display:block;font-size:12px;font-weight:600;text-transform:uppercase;letter-spacing:.2em;color:#ffdc9c;margin-top:clamp(30px,8vh,120px)}
+button{cursor:pointer;font:500 15px system-ui;border-radius:30px;border:1px solid #ffffff48;background:none;padding:11px 19px}
+button:hover,button[aria-pressed=true],#play{background:#ffefd7;color:#14242c}
+.controls{display:flex;align-items:center;gap:12px;margin-top:24px}
+#play{min-width:90px}input{min-width:60px;flex:1;accent-color:#ffda95;cursor:pointer}
+output{font-variant-numeric:tabular-nums}
+nav{display:flex;gap:8px}nav button{flex:1}
+@media(max-aspect-ratio:4/5),(max-width:700px){
+ main{flex-direction:column;padding:0;gap:0;justify-content:start}video{width:min(100vw,41svh);height:auto}aside{display:contents}
+ a{order:-1;padding:12px 0;font-size:14px}h1,p,small{display:none}
+ nav,.controls{width:min(92vw,430px);margin:12px auto 0}button{padding:9px 5px;font-size:14px} .controls{margin-bottom:18px}
+}
+</style>
+<main>
+<video src="lift.mp4" poster="poster.jpg" playsinline muted autoplay loop controls aria-label="From top to bottom, Unreal Engine, Blender and Three.js. Tap to play or pause."></video>
+<aside><a href="../index.html">← &nbsp; Try the live water controls</a>
+<small>AnyWater &nbsp; / &nbsp; Glass</small>
+<h1>Three engines.<br>One camera.</h1>
+<p>Follow the same waves in Unreal Engine, Blender and Three.js. Pause at a height to compare the crests and reflections.</p>
+<nav aria-label="Camera height"><button data-time="0">0.43 m</button><button data-time="5">2.72 m</button><button data-time="9">28 m</button></nav>
+<div class="controls"><button id="play">Play</button><input aria-label="Playback time" type="range" value="0" min="0" max="9.958" step="0.001"><output>0.0 s</output></div>
+</aside></main>
+<script>
+const film=document.querySelector('video'),toggle=document.querySelector('#play'),bar=document.querySelector('input'),clock=document.querySelector('output'),stops=document.querySelectorAll('nav button')
+film.controls=false
+function tick(){
+ const t=film.currentTime
+ bar.value=t
+ clock.textContent=t.toFixed(1)+' s'
+ toggle.textContent=film.paused?'Play':'Pause'
+ stops.forEach(b=>b.setAttribute('aria-pressed',Math.abs(+b.dataset.time-Math.max(0,Math.min(9,t<1?0:t)))<.03))
+}
+function seek(t){film.pause();film.currentTime=t;tick()}
+stops.forEach(b=>b.onclick=()=>seek(+b.dataset.time))
+bar.oninput=()=>seek(+bar.value)
+toggle.onclick=film.onclick=()=>film.paused?film.play():film.pause()
+for(const event of ['play','pause','timeupdate','loadedmetadata'])film.addEventListener(event,tick)
+if(matchMedia('(prefers-reduced-motion: reduce)').matches){film.autoplay=false;film.pause()}
+tick()
+</script></html>
