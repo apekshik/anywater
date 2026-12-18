@@ -30,6 +30,35 @@ python film/dive.py
 
 The first command checks the waterline crossing, seeking and restart in Chrome. The full run writes 288 frames and measured lens depths under out/dive. The encoder uses the measured crossing time to synchronize the sound in out/Any-Water-Dive.mp4. The [reference notes](REFERENCES.md) explain how the light model works.
 
+## null3D
+
+The null3D port lives in `null3d/` with its own package file. It needs Node.js 20.19 or newer (or 22.12 or newer) and Chrome or Edge. It also needs a server, because its worker threads use cross-origin isolation headers, so it is not opened from disk like the Three.js pages.
+
+```sh
+cd null3d
+npm ci
+npm run build
+npm run preview
+```
+
+The build writes `out/null3d`, which is ignored along with the other build outputs. `shaders.list` names the shader builds the page draws with; after changing a material or pass, record and check it again:
+
+```sh
+cd null3d
+npx @null3d/cli shaders record --live / --out shaders.list --replace
+npx @null3d/cli shaders verify
+```
+
+With the root dependencies installed (`npm ci`), the browser checks and the frame-rate comparison run from the repository root:
+
+```sh
+node tests/null3d.cjs
+node tests/null3d-parity.cjs
+node null3d/bench.mjs 1280 720 8
+```
+
+`tests/null3d-parity.cjs` uses the existing `?capture` mode and `window.captureFrame` hook of the Three.js page and the matching `?capture` mode in the null3D page. The measured differences go to `verification/null3d.json`.
+
 ## Blender
 
 Use Blender 5.2 with Cycles. The three preset downloads and Drift-Matched.blend are already packed. To generate the working scene from scratch, run these commands in order.

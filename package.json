@@ -8,7 +8,10 @@
     "test": "node tests/live.cjs && node tests/compare.cjs",
     "capture:matched": "node web/sync.cjs all",
     "film:titles": "cd film && node wipe.cjs && node trio.cjs",
-    "film:stack": "cd film && node matched.cjs"
+    "film:stack": "cd film && node matched.cjs",
+    "build:null3d": "npm --prefix null3d run build",
+    "test:null3d": "node tests/null3d.cjs && node tests/null3d-parity.cjs",
+    "bench:null3d": "node null3d/bench.mjs"
   },
   "dependencies": {
     "three": "0.180.0"

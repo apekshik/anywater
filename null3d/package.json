@@ -1,0 +1,21 @@
+{
+  "name": "anywater-null3d",
+  "private": true,
+  "type": "module",
+  "scripts": {
+    "dev": "vite",
+    "build": "vite build",
+    "preview": "vite preview",
+    "typecheck": "tsc --noEmit"
+  },
+  "dependencies": {
+    "@null3d/engine": "0.3.1"
+  },
+  "devDependencies": {
+    "@null3d/cli": "0.3.1",
+    "@null3d/vite-plugin": "0.3.1",
+    "typescript": "~6.0.3",
+    "vite": "8.3.1"
+  },
+  "description": "AnyWater live ocean on the null3D engine"
+}

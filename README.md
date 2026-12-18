@@ -36,6 +36,8 @@ Clone the repository or download its source ZIP and extract it. The live ocean, 
 
 The live ocean runs a four-cascade GPU simulation with a simpler analytic fallback. The matched replay needs floating-point render targets. It reads about 1 GB of recorded wave and spray data locally.
 
+The same live ocean is also ported to **null3D**, with the same controls and presets: see [null3d/](null3d/README.md) and the [null3D build steps](BUILD.md#null3d).
+
 For the matched underwater shot, see [the Unreal, Blender and Three.js dive](dive/README.md). See [the optical and motion references](REFERENCES.md) for the dive and the [Breakwater prototype](interactions/README.md) for wave impacts and boat buoyancy. Breakwater needs the recorded ocean field.
 
 [Watch the earlier surface comparison](media/compare.mp4) or browse the [original Drift release](https://github.com/apekshik/anywater/releases/tag/v0.1.0). The v0.1.0 films used four EasyWaterscape assets. The current scene uses a procedural grid and shaders. See the [dependency history](NOTICES.md).
@@ -47,6 +49,8 @@ For the matched underwater shot, see [the Unreal, Blender and Three.js dive](div
 **Unreal Engine 5.8** · The [Unreal scripts](unreal/) build the live ocean in a blank project using built-in editor plugins. The optional matched shot also reads the Blender simulation bake. See the [build guide](BUILD.md#unreal-engine).
 
 **Three.js** · Edit [profiles.json](profiles.json), [the live shader](web/fft.js) or [the replay](web/sync.js). The build regenerates the standalone HTML files.
+
+**null3D** · The WGSL port lives in [null3d/](null3d/README.md). It reads the same [profiles.json](profiles.json) and builds a WebGPU and WebGL 2 page with Vite.
 
 ## How closely do the waves match?
 
