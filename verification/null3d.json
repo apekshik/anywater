@@ -1,0 +1,21 @@
+{
+ "reference": "Three.js live ocean",
+ "camera": {
+  "time": 65.14166666666678,
+  "h": 1.235340866044239,
+  "tilt": -0.0919720010732738,
+  "roll": 0.025097509985172475
+ },
+ "size": [
+  2048,
+  858
+ ],
+ "webgpu": {
+  "meanChannelDifference": 4.274,
+  "maxChannelDifference": 194
+ },
+ "webgl2": {
+  "meanChannelDifference": 5.977,
+  "maxChannelDifference": 196
+ }
+}
