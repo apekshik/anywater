@@ -6,6 +6,23 @@ One ocean, three renderers. Follow a wave underwater and watch a pod of orcas pa
 
 **[Watch the film](https://youtube.com/shorts/p63khmeav7g)** · [Widescreen MP4](https://github.com/apekshik/anywater/releases/download/v0.2.0/AnyWater-16x9.mp4) · [Square MP4](https://github.com/apekshik/anywater/releases/download/v0.2.0/AnyWater-Square.mp4) · [How the three renders compare](film/encounter/SCENES.md#how-close-are-the-renders)
 
+## Build the shoreline
+
+Watch the water drain into the sand as a wave pulls back. In the [Three.js beach](shoreline/README.md), you can change how much foam stays behind, how long it lasts and how quickly the next wave washes it away.
+
+From the repository root, with Node.js and [uv](https://docs.astral.sh/uv/) installed, run
+
+```sh
+npm ci
+npm run build:shoreline
+```
+
+Open `out/shoreline/index.html` in Chrome. Select **Coast → Edge**, pause at **3.7 s** and open **Settings → Foam**. Try changing **Foam left behind** and **Foam lifetime** on the same frame.
+
+The [Blender and Unreal builders](shoreline/NATIVE.md) use the same baked Coast simulation at its default settings. The four live controls for deposits, lifetime, wash-off and sand absorption run in Three.js. The [rock splash experiment](shoreline/impact/README.md) has a separate Three.js build.
+
+[Wave solver](shoreline/bake.py) · [Sand drainage](shoreline/drainage.py) · [Foam controls](shoreline/controls.js) · [Foam history](shoreline/retention.js) · [Blender](shoreline/blender_beach.py) · [Unreal](shoreline/unreal_beach.py)
+
 ## Open the orca scene
 
 Download one ZIP and extract it before opening the scene. Each ZIP includes the [original orca model](film/encounter/orca.glb). The animation, lighting and water live in the scene.

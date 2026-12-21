@@ -6,6 +6,8 @@
   "description": "Ocean studies for Three.js, Blender and Unreal Engine",
   "scripts": {
     "build": "python web/make_web.py && python web/make_match.py",
+    "build:shoreline": "uv run --python 3.12 shoreline/build.py",
+    "test:shoreline": "node shoreline/test.cjs && node shoreline/settings-test.cjs",
     "test": "node tests/live.cjs && node tests/compare.cjs",
     "capture:matched": "node web/sync.cjs all",
     "film:titles": "cd film && node wipe.cjs && node trio.cjs",

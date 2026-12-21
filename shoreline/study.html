@@ -1,0 +1,699 @@
+<!doctype html><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>AnyWater · Strand</title>
+<style>
+body{margin:0;background:#142b31;color:white;font:14px system-ui}
+canvas{display:block}footer{position:fixed;bottom:4%;left:50%;transform:translateX(-50%);display:flex;align-items:center;background:#0a222ada;padding:9px 14px;gap:9px;border-radius:12px}
+button{background:transparent;color:white;border:0;padding:8px;cursor:pointer}button.active{background:#d4f6ed;color:#123;border-radius:6px}input{accent-color:#bcf4eb;width:16vw}
+@media(max-width:920px){footer{width:88%;flex-wrap:wrap;justify-content:center;gap:4px}button{padding:8px 6px}footer{row-gap:3px;width:88%;max-width:345px}input{width:40%}}
+
+#tuner{position:fixed;right:18px;top:18px;width:min(318px,calc(100vw - 36px));pointer-events:none;font-size:13px}
+#tuner button{font:inherit;font-weight:550;border-radius:7px}
+#tuner button:focus-visible,#tuner input:focus-visible{outline:2px solid #93e6d1;outline-offset:2px}
+#tuner button:hover{background-color:#ffffff20}
+#openSettings,#panel{pointer-events:auto;background:rgba(9,28,34,.94);backdrop-filter:blur(15px);border:1px solid #d8fffb26;box-shadow:0 6px 32px #0b171734}
+#openSettings{float:right;padding:10px 15px}
+#openSettings svg{vertical-align:-4px;margin-right:8px}
+#tuner #openSettings:hover{background:#163c42}
+#panel{border-radius:16px;padding:12px 16px;overflow-y:auto;max-height:calc(100dvh - 158px);scrollbar-width:thin;scrollbar-color:#698884 transparent}
+#panel header,#panel nav,#actions,#panel label{display:flex;align-items:center}
+#panel header{font-size:17px;letter-spacing:-.3px}
+#working{margin-left:auto;font-size:12px;color:#afe4db;letter-spacing:0}
+#panel #shut{font-size:22px;padding:0 6px;margin-left:10px}
+#panel nav{background:#0003;padding:3px;border-radius:9px;margin:12px 0}
+#panel nav button{flex:1;color:#b3c9cc}
+#panel button[aria-pressed=true],#panel #save{background:#c8f4e9;color:#112d35}
+#panel label{justify-content:space-between;min-height:34px;gap:5px;font-size:12.5px}
+#panel label span{flex:1}
+#panel output{min-width:43px;color:#c4f0e7;font-size:12px;text-align:right;font-variant-numeric:tabular-nums}
+#panel input[type=range]{width:36%;height:23px;margin:0;cursor:pointer}
+#panel small{display:block;font-size:11.5px;color:#afc6ca;margin:8px 0 4px;line-height:1.5}
+#actions{border-top:1px solid #ffffff20;margin-top:12px;padding-top:10px;gap:5px}
+#reset{margin-right:auto}
+#panel #save{padding:8px 12px}
+@media(max-width:920px){#panel{max-height:calc(100dvh - 236px)}}
+@media(max-width:580px){#tuner{right:10px;top:10px;width:min(330px,calc(100vw - 20px))}#panel{max-height:min(53dvh,calc(100dvh - 220px))}}
+@media(max-width:580px){#panel label{min-height:30px}#panel nav{margin:7px 0}#panel small{display:none}#panel{padding:10px 14px}}
+@media(max-height:540px){#panel{max-height:calc(100dvh - 68px)}footer{bottom:8px}body:has(#panel:not([hidden])) footer{left:10px;transform:none;width:calc(100vw - 400px);flex-wrap:wrap;max-height:80dvh;overflow:auto}}
+</style>
+<footer><button>Coast</button><button>Lake</button><button>Close</button><button>Aerial</button><button>Swash</button><button>Rocks</button><button>Macro</button><button>Edge</button><button>Profile</button><button id=light>Sunset</button><button>Pause</button><input type=range aria-label="Time in seconds" min=0 max=7.999 step=.001 value=0></footer>
+<aside id="tuner" aria-label="Shoreline settings">
+ <button id="openSettings" aria-expanded="false" aria-controls="panel"><svg width="17" height="17" viewBox="0 0 20 20" fill="none" stroke="currentColor" stroke-width="1.6" aria-hidden="true"><path d="M2 6h4m4 0h8M2 14h8m4 0h4"/><circle cx="8" cy="6" r="2"/><circle cx="12" cy="14" r="2"/></svg>Settings</button>
+ <section hidden id="panel">
+  <header><strong>Shoreline</strong><span id="working" role="status"></span><button id="shut" aria-label="Close settings">×</button></header>
+  <nav aria-label="Settings groups"><button data-group="foam">Foam</button><button data-group="surface">Surface</button></nav>
+  <div id="sliders"></div>
+  <div id="actions"><button id="reset">Reset all</button><button id="load">Load</button><button id="save">Save preset</button></div>
+  <input hidden type="file" accept=".json,application/json" id="preset">
+ </section>
+</aside>
+<script>var exports={};/*THREE*/</script>
+<script>
+const T=exports, data=/*DATA*/
+const track=/*TRACK*/
+/*PANEL*/
+const shared=`
+uniform sampler2D bed,base,state,light,current,detail,heightFine;
+uniform sampler2D sunset,shore,receiver,sediment,drainage,domes;
+uniform float t,power,dusk;
+uniform float customBed,depthScale,lipHeight,folds,coverage,amount;
+uniform float breakup,separation,sparkle,sandGloss,rockGloss,sunFocus;
+vec2 uvAt(vec2 p){return (p+vec2(8.,3.6))/vec2(16.,9.6);}
+vec4 frameAt(sampler2D atlas,vec2 p,float i){
+ vec2 uv=clamp(uvAt(p),vec2(.002,.003),vec2(.998,.997));
+ return texture2D(atlas,(uv+vec2(mod(i,8.),floor(i/8.)))/vec2(8.,16.));
+}
+vec4 sampleAt(sampler2D atlas,vec2 p,float clock){
+ float i=mod(clock*16.,128.);
+ return mix(frameAt(atlas,p,floor(i)),frameAt(atlas,p,mod(floor(i)+1.,128.)),fract(i));
+}
+// A uniform cubic B-spline needs four bilinear reads. All coordinates are
+// cell-centred and inset from the atlas borders before applying the offsets.
+float cubicFront(vec2 lo,vec2 hi,vec2 weight,float frame){
+ vec2 tile=vec2(mod(frame,8.),floor(frame/8.))*vec2(320.,192.);
+ vec4 uv=(vec4(lo,hi)+tile.xyxy)/vec4(2560.,3072.,2560.,3072.);
+ vec2 left=vec2(texture2D(shore,uv.xy).b,texture2D(shore,uv.xw).b);
+ vec2 right=vec2(texture2D(shore,uv.zy).b,texture2D(shore,uv.zw).b);
+ vec2 rows=mix(left,right,weight.x);
+ return mix(rows.x,rows.y,weight.y);
+}
+float swash(vec2 p){
+ vec2 grid=clamp(uvAt(p)*vec2(320.,192.)-.5,vec2(1.),vec2(317.99,189.99));
+ vec2 f=fract(grid),g=1.-f;
+ vec2 a=g*g*g/6.,d=f*f*f/6.;
+ vec2 b=(4.-6.*f*f+3.*f*f*f)/6.,c=(4.-6.*g*g+3.*g*g*g)/6.;
+ vec2 lo=floor(grid)+.5-a/(a+b),hi=floor(grid)+1.5+d/(c+d);
+ float frame=mod(t*16.,128.),i=floor(frame),u=fract(frame);
+ float prev=cubicFront(lo,hi,c+d,mod(i+127.,128.));
+ float now=cubicFront(lo,hi,c+d,i);
+ float nextEdge=cubicFront(lo,hi,c+d,mod(i+1.,128.));
+ float later=cubicFront(lo,hi,c+d,mod(i+2.,128.));
+ // Hermite tangents are limited at reversals to prevent moving onto dry sand.
+ vec2 adjacent=vec2(now-prev,later-nextEdge);
+ float delta=nextEdge-now;
+ vec2 slope=sign(delta)*min(abs(adjacent+delta)*.5,2.*abs(delta))*step(vec2(0.),adjacent*delta);
+ float dist=mix(now,nextEdge,u*u*(3.-2.*u))+u*(1.-u)*dot(vec2(1.-u,-u),slope);
+ return .75*dist-.25;
+}
+vec4 sea(vec2 p){
+ vec4 v=sampleAt(state,p,t);
+ v.r=(v.r-.5+(sampleAt(current,p,t).a-.5)/255.)/.84;
+ return v;
+}
+vec4 floorAt(vec2 p){return texture2D(bed,uvAt(p));}
+float elevation(vec2 p){return (floorAt(p).r+(texture2D(heightFine,uvAt(p)).r-.5)/255.)*2.-1.;}
+float bedMean(vec2 p){
+ vec2 f=uvAt(p)*vec2(320.,192.)-.5;
+ vec2 b=(floor(f)+.5)/vec2(320.,192.);
+ vec2 e=1./vec2(320.,192.);
+ float lo=mix(texture2D(heightFine,b).g,texture2D(heightFine,b+vec2(e.x,0)).g,fract(f.x));
+ float hi=mix(texture2D(heightFine,b+vec2(0,e.y)).g,texture2D(heightFine,b+e).g,fract(f.x));
+ return (texture2D(base,uvAt(p)).r-.5+(mix(lo,hi,fract(f.y))-.5)/255.)/.84;
+}
+varying vec3 pos;
+`
+const rockVS=shared+`
+attribute float tint;
+varying vec3 faceN;
+varying float mineral;
+void main(){
+ pos=position;
+ faceN=normal;
+ mineral=tint;
+ gl_Position=projectionMatrix*modelViewMatrix*vec4(pos,1.);
+}`
+const rockFS=shared+`
+varying vec3 faceN;
+varying float mineral;
+vec4 facets(vec3 p,vec3 w){
+ return texture2D(detail,p.yz)*w.x+texture2D(detail,p.zx)*w.y+texture2D(detail,p.xy)*w.z;
+}
+void main(){
+ vec3 N=normalize(faceN);
+ vec3 w=pow(abs(N),vec3(4.));
+ w/=max(1.e-5,w.x+w.y+w.z);
+ vec3 V=normalize(cameraPosition-pos);
+ vec3 key=normalize(mix(vec3(-1.,1.,1.45),vec3(-.6,.8,.194),dusk));
+ vec3 H=normalize(V+key);
+ vec3 q=pos+mineral*3.71;
+ vec4 veins=facets(q*.19,w);
+ vec4 flecks=facets(q*1.76,w);
+ vec4 grit=facets(q*2.87,w);
+ vec4 crystals=facets(q*.93+vec3(.31,.4,.23),w);
+ float quartz=smoothstep(.66,.82,grit.b*.67+flecks.b*.33);
+ float fracture=1.-smoothstep(.005,.026,abs(veins.a-.51+.063*(flecks.a-.5)));
+ vec3 baseColor=mix(vec3(.31,.303,.316),vec3(.63,.537,.454),mineral*.55+veins.r*.45);
+ baseColor*=.96+.49*(flecks.r-.5)+.83*(flecks.b-.5)+.61*(grit.b-.5)+.39*quartz-.22*fracture;
+ vec4 water=sampleAt(shore,pos.xy,t);
+ float tide=(water.g-.5)/.85;
+ float level=(water.r-.5)/.85;
+ float height=pos.z-tide-.018+.029*(veins.r-.5)+.014*(flecks.r-.5);
+ float damp=1.-smoothstep(-.014,.125,height);
+ float shine=rockGloss*(1.-smoothstep(.006,.094,height))*(.44+.66*flecks.a);
+ float submerged=1.-smoothstep(.001,.037,pos.z-level);
+ vec3 ground=vec3(.213,.156,.116);
+ baseColor=mix(baseColor,ground,.22*damp*max(N.z,0.));
+ baseColor*=1.-.43*damp;
+ vec3 grain=vec3(flecks.r,grit.b,flecks.a)-.5;
+ // Feldspar flecks and hairline seams survive at the oblique camera.
+ vec4 mottled=facets(q*.57,w);
+ float vein=abs(dot(q,vec3(.98,-.48,1.16))+.025*mottled.a+.012*flecks.r);
+ float band=abs(fract(vein*3.7+veins.a*.42)-.5);
+ baseColor*=.86+.32*mottled.a+.39*quartz-.32*(1.-smoothstep(.002,.024,band));
+ baseColor+=vec3(.09,.085,.072)*smoothstep(.735,.84,mottled.r+flecks.b*.16);
+ N=normalize(N+grain*.57+vec3(crystals.b-.5,flecks.b-.5,grit.b-.5)*.47);
+ vec3 R=reflect(-V,N);
+ float nl=max(dot(N,key),0.);
+ float nv=clamp(dot(N,V),0.,1.);
+ float sh=texture2D(sunset,uvAt(pos.xy)).g*2.-1.;
+ float open=smoothstep(-.04,.025,pos.z-sh);
+ float sun=mix(1.,open,dusk);
+ float ambient=.71+.29*max(N.z,0.);
+ vec3 skylight=mix(vec3(.6,.69,.79),vec3(.41,.487,.608),dusk);
+ vec3 warm=mix(vec3(.88,.86,.81),vec3(1.,.66,.36),dusk);
+ vec3 c=baseColor*(skylight*ambient+warm*(.14+nl*1.03)*sun);
+ float fresnel=.075+.59*pow(1.-nv,4.);
+ vec3 env=mix(vec3(.094,.107,.135),skylight*1.41,smoothstep(-.59,.22,R.z));
+ env+=warm*exp(-abs(R.z-.08)*5.)*(.20+.19*sun);
+ env+=sun*warm*.61*pow(max(0.,dot(R,key)),7.);
+ float highlight=pow(clamp(dot(N,H),0.,1.),mix(14.,72.,shine));
+ c+=env*shine*(.125+fresnel)+sun*warm*(.028+.46*shine)*highlight;
+ float sheen=pow(max(dot(R,normalize(vec3(-.34,.64,.69))),0.),17.);
+ c+=shine*(.018+.31*sheen)*vec3(1.,.84,.66)*(.45+grit.b);
+ // Grain-scale glints ride the sheen. Retain the darker diffuse body between them.
+ float flakes=smoothstep(.51,.74,crystals.b*.7+.3*grit.b);
+ float grazing=pow(1.-nv,2.);
+ c*=.96+.46*(crystals.b-.5)+.51*(flecks.b-.5)+.23*flakes;
+ c+=shine*flakes*(.07+.19*grazing)*vec3(.88,.94,1.);
+ c+=shine*pow(clamp(dot(R,normalize(vec3(.8,.53,.34))),0.,1.),20.)*vec3(.21,.24,.27);
+ c=mix(c,vec3(.052,.142,.148),.14*submerged);
+ gl_FragColor=vec4(c,1.);
+}`
+const vs=shared+`
+uniform sampler2D front;
+// Columns follow world X. Rows follow the signed distance from the waterline.
+// Blend neighbouring times in this frame so a crest never samples dry sand.
+vec4 frontAt(vec2 uv,float i){
+ return texture2D(front,vec2(uv.x,(uv.y+mod(i,128.)*18.)/2304.));
+}
+vec4 attached(vec2 p,float d){
+ vec2 uv=vec2(uvAt(p).x,clamp(d*40.,0.,17.)+.5);
+ float u=fract(t*16.),k=floor(t*16.),v=1.-u;
+ vec4 a=frontAt(uv,k-1.),b=frontAt(uv,k);
+ vec4 c=frontAt(uv,k+1.),e=frontAt(uv,k+2.);
+ return (v*v*v*a+(4.-6.*u*u+3.*u*u*u)*b+(4.-6.*v*v+3.*v*v*v)*c+u*u*u*e)/6.;
+}
+uniform float closeGrid;
+varying vec3 frothNormal;
+varying vec3 crestInfo;
+varying vec2 filmUV;
+
+// Hold the moving contact at z=0 relative to the sand. Sample compressed
+// pockets in coordinates along and across the front, measured in metres.
+float pile(vec2 q, float d, float energy, float drain, float lod){
+ vec4 broad=textureLod(detail,q*vec2(.255,.34),lod+1.);
+ vec4 mid=textureLod(detail,q*vec2(.58,.82)+.019*broad.ar,lod);
+ vec4 fine=textureLod(detail,q*1.65+.012*mid.ra,lod);
+ float group=smoothstep(.19,.79,.76*broad.a+.24*broad.r);
+ float fold=smoothstep(.26,.78,mid.a*.55+mid.r*.45);
+ float top=mix(.003,.020,group)*(.60+.75*energy)*(1.-.58*drain);
+ float width=mix(.009,.033,broad.r)*(.67+.75*mid.a);
+ float lift=1.-exp(-max(0.,d)/width);
+ float reach=.054+.115*group+.038*mid.r;
+ float sheet=1.-smoothstep(.018,reach,d);
+ float curl=.009*fold*(.48+energy)*(1.-.77*drain);
+ float air=.0056*(fine.a+fine.r-.92)*(.5+group+.48*fold);
+ // A flatter toe with a separate, broken ridge where the returning
+ // sheet meets incoming foam. All relief is in the moving front frame.
+ float ridge=(d-.086-.070*broad.a-.032*(mid.a-.46))/.028;
+ float roll=.010*energy*(1.-.64*drain)*exp(-ridge*ridge)*(.48+.72*fold);
+ float padded=top+folds*(curl+air);
+ return lipHeight*lift*(sheet*max(.0018,padded)+folds*roll);
+}
+void main(){
+ // Spend the same mesh budget on millimetre-scale relief in the near shots.
+ vec2 a=position.xy/vec2(7.8,4.6);
+ vec2 focus=vec2(.24,-.37),span=vec2(1.51,1.07);
+ vec2 p=position.xy+vec2(0,1.2);
+ vec2 bound=vec2(0.,1.2)+sign(a)*vec2(7.8,4.6);
+ vec2 outer=pow(max((abs(a)-.64)/.36,vec2(0.)),vec2(2.45));
+ p=mix(p,focus+span*a+outer*(bound-focus-sign(a)*span),closeGrid);
+ vec4 s=sea(p);
+ vec4 aux=sampleAt(shore,p,t);
+ float rock=floorAt(p).g;
+ float h=mix(elevation(p),texture2D(heightFine,uvAt(p)).b*2.-1.,rock);
+ float level=mix(s.r,(aux.r-.5)/.85,rock);
+ float dist=swash(p);
+ float run=smoothstep(-.012,.046,dist);
+ float lip=mix(run,smoothstep(.00045,.0045,level-h),rock);
+ float baseZ=mix(h,max(h,level),mix(smoothstep(-.012,.075,dist),1.,rock));
+ vec4 motion=sampleAt(current,p,t);
+ float change=dist-(sampleAt(shore,p,t-.25).b*.75-.25);
+ float coast=smoothstep(.6,.98,power)*(1.-rock);
+ float drain=smoothstep(.016,.125,-change);
+ float energy=clamp(.44*s.g+.69*motion.b+.36*smoothstep(.015,.19,change),0.,1.);
+ float aeration=.021*s.g+.022*motion.b;
+ if(coast>.001 && dist<.34 && dist>-.06){
+   vec4 moving=attached(p,dist);
+   float lock=coast*smoothstep(.035,.5,moving.a)*(1.-smoothstep(.115,.335,dist));
+   float levelRise=smoothstep(0.,.083,dist)*moving.r*.18;
+   baseZ=mix(baseZ,h+levelRise,lock);
+   aeration=mix(aeration,.043*moving.g,lock);
+   drain=mix(drain,moving.b,lock);
+   energy=mix(energy,clamp((moving.a-.52)/.48,0.,1.),lock);
+ }
+ float wash=lip*aeration*(1.-.34*drain);
+ wash*=.98+.48*(1.-coast*(1.-smoothstep(.115,.335,dist)))*(textureLod(detail,p*.45,2.).a-.5);
+ vec4 bedState=sampleAt(drainage,p,t);
+ vec3 soak=bedState.rgb;
+ float deposit=customBed>.5 && power>.6?bedState.a:aux.a;
+ float settled=depthScale*deposit*(.0032+.0042*soak.r+.0015*soak.g);
+ baseZ+=settled*(1.-run)*(1.-rock)*smoothstep(.42,.80,textureLod(detail,p*.46+vec2(.137,.253),2.).r+.42*deposit);
+ float zone=smoothstep(.6,.98,power)*(1.-rock)*(1.-smoothstep(.09,.25,dist));
+ // The front already travels with the wave. Reapplying the absolute velocity
+ // here would drag the folds through the lip at every wet/dry cell crossing.
+ float angle=6.2831853*t/8.;
+ vec2 q=vec2(p.x,dist);
+ q+=vec2(.019*sin(angle*2.+p.x*2.4),.008*cos(angle*2.+p.x*3.));
+ filmUV=q;
+ frothNormal=vec3(0.,0.,1.);
+ crestInfo=vec3(0.);
+ float z=wash;
+ if(zone>.001 && dist>-.06){
+   float lod=mix(3.3,1.8,closeGrid);
+   float height=pile(q,dist,energy,drain,lod);
+   // Add a fraction of the arc length so bubbles follow a rising face.
+   filmUV.y+=.48*(height+max(.0,baseZ-h));
+   float rise=smoothstep(.0,.04,dist);
+   z=mix(wash,height+.33*wash*rise*lipHeight,zone);
+   float eps=.005;
+   vec2 e=vec2(eps,0.);
+   float along=(pile(q+e,dist,energy,drain,lod)-pile(q-e,dist,energy,drain,lod))/(2.*eps);
+   float across=(pile(q+e.yx,dist+eps,energy,drain,lod)-pile(q-e.yx,dist-eps,energy,drain,lod))/(2.*eps);
+   vec2 off=vec2(.026,0.);
+   vec2 slope=vec2(sampleAt(shore,p+off,t).b-sampleAt(shore,p-off,t).b,
+                   sampleAt(shore,p+off.yx,t).b-sampleAt(shore,p-off.yx,t).b)*(.75/.052);
+   vec2 tilt=along*vec2(1.+.0456*cos(angle*2.+p.x*2.4),0.)-across*vec2(.024*sin(angle*2.+p.x*3.),0.)
+             +across*slope;
+   frothNormal=normalize(vec3(-tilt,1.));
+   float ahead=pile(q+vec2(-.016,.029),dist+.029,energy,drain,lod);
+   crestInfo=vec3(zone,height,max(0.,ahead-height));
+ }
+ pos=vec3(p,baseZ+z);
+ gl_Position=projectionMatrix*modelViewMatrix*vec4(pos,1.);
+}`
+const fs=shared+`
+uniform sampler2D coastRaft,capSheet;
+uniform float floatFoam,capDetail;
+varying vec3 frothNormal;
+varying vec3 crestInfo;
+varying vec2 filmUV;
+vec3 tile(vec2 p,float i){
+ return texture2D(light,(.003+.994*fract(p)+vec2(mod(i,8.),floor(i/8.)))/8.).rgb;
+}
+vec3 rip(vec2 p){
+ float i=mod(t*16.,64.);
+ return mix(tile(p,floor(i)),tile(p,mod(floor(i)+1.,64.)),fract(i));
+}
+vec4 pattern(vec2 p){return texture2D(detail,p);}
+float irradiance(vec2 q){
+ vec2 p=clamp(uvAt(q),.002,.998);
+ float i=mod(t*8.,64.);
+ float a=floor(i),b=mod(a+1.,64.);
+ return mix(texture2D(receiver,(p+vec2(mod(a,8.),floor(a/8.)))/8.).r,
+            texture2D(receiver,(p+vec2(mod(b,8.),floor(b/8.)))/8.).r,fract(i));
+}
+float sunlight(vec2 p,float z){
+ vec3 gap=z+1.-texture2D(sunset,uvAt(p)).rgb*2.;
+ return dot(smoothstep(vec3(-.01,-.026,-.054),vec3(.008,.012,.03),gap),vec3(.29,.45,.26));
+}
+// A sun reflection from the spherical caps represented in the foam texture.
+// Fade subpixel caps into the diffuse body and broaden the lobe before aliasing.
+float flash(vec2 uv, vec3 halfVector, vec3 tilt, float group){
+ vec3 dome=texture2D(domes,uv).rgb;
+ vec2 axis=dome.rg*2.-1.;
+ vec3 n=normalize(vec3(axis,sqrt(max(.001,1.-dot(axis,axis))))+tilt);
+ vec2 footprint=fwidth(uv)*1024.;
+ float px=max(footprint.x,footprint.y);
+ float blur=.026+.033*min(2.,px);
+ float delta=max(0.,1.-dot(n,halfVector));
+ float highlight=exp(-delta/blur);
+ return highlight*smoothstep(.39,.84,dome.b)*smoothstep(.33,.63,group)
+       *(1.-smoothstep(.74,2.26,px))*.029/blur;
+}
+vec3 bottom(vec2 p,float wet){
+ vec4 b=floorAt(p);
+ vec2 e=vec2(.014,0.);
+ vec4 g=pattern(p*2.7);
+ vec4 grain=pattern(p*.68);
+ float chips=g.b-.5;
+ vec2 chipSlope=vec2(grain.a-.5,grain.r-.5)*.006;
+ vec3 n=normalize(vec3(vec2(elevation(p-e)-elevation(p+e),elevation(p-e.yx)-elevation(p+e.yx))+chipSlope,mix(.09,.028,b.g)));
+ float sun=max(0.,dot(n,normalize(vec3(-1,1,1.45))));
+ float mineral=1.+1.10*(texture2D(sediment,uvAt(p)).r-.53)+.27*chips+.11*(grain.b-.5);
+ vec3 sand=mix(vec3(.78,.681,.588),vec3(.48,.35,.279),wet)*mineral;
+ float faults=smoothstep(.045,.29,abs(sin(22.*p.x+11.*p.y+7.*b.a+grain.a)));
+ vec3 stone=mix(vec3(.255,.281,.325),vec3(.71,.611,.54),b.a)*(.83+.17*faults)*(.76+.52*grain.r+chips*.41)*(1.-.34*wet);
+ vec2 st=p+vec2(.77,-.52)*elevation(p);
+ vec4 stratum=pattern(st*.83);
+ float grainRock=pattern(st*3.7).b;
+ float lamina=abs(sin(dot(st,vec2(44.,16.))+stratum.a+grainRock*.3));
+ float split=smoothstep(.08,.25,lamina);
+ float flakes=smoothstep(.65,.74,stratum.a*.5+grainRock*.5);
+ stone*=(.58+.77*stratum.r+.58*(grainRock-.5)+.25*flakes)*(.75+.25*split);
+ vec3 albedo=mix(sand,stone,b.g);
+ float exposure=sunlight(p,elevation(p));
+ float key=max(0.,dot(n,normalize(vec3(-.6,.8,.194))));
+ vec3 evening=vec3(.332,.378,.509)*(.61+.39*b.b)+vec3(1.,.638,.326)*exposure*(.22+1.28*key);
+ return albedo*mix(vec3((.57+.61*sun)*(.56+.44*b.b)),evening,dusk);
+}
+// Staggered flow maps. Backtrace through historical currents, let a map
+// reset only while the other one carries the entire film.
+vec3 foamLayer(vec2 p,vec2 vel,float phase,vec2 offset){
+ float age=phase*.8;
+ vec2 q=p-vel*.5*age;
+ vec2 mv=power>.6?(sampleAt(coastRaft,q,t-age*.5).ba-.5)*2.56:
+                     (sampleAt(current,q,t-age*.5).rg-.5)/.29;
+ q=p-age*mix(vel,mv,.76)/(1.+1.35*length(mv-vel));
+ vec4 warp=pattern(q*.34+offset);
+ q+=.048*(warp.ra-.5);
+ vec4 large=pattern(q*.42+offset);
+ vec4 mid=pattern(mat2(.83,.56,-.56,.83)*q*1.32-offset);
+ vec4 fine=pattern(q*2.21);
+ return vec3(.51*large.r+.27*mid.r+.15*mid.a+.07*fine.r,
+             .6*fine.g+.4*mid.g,large.a);
+}
+void main(){
+ vec2 p=pos.xy;
+ vec4 s=sea(p);
+ vec4 flow=sampleAt(current,p,t);
+ vec2 vel=(flow.rg-.5)/.29;
+ vec3 V=normalize(cameraPosition-pos);
+ float depth=s.r-elevation(p);
+ float bulk=s.r-bedMean(p);
+ float dist=swash(p);
+ float coast=smoothstep(.6,.98,power);
+ vec4 bedState=sampleAt(drainage,p,t);
+ vec3 soak=bedState.rgb*coast;
+ float wet=max(smoothstep(.05,.99,s.b),smoothstep(-.070,.005,dist));
+ vec4 b=floorAt(p);
+ wet=max(wet,.93*soak.g);
+ vec3 col=bottom(p,wet);
+ float direct=sunlight(p,pos.z);
+ vec3 gold=vec3(1.,.62,.28);
+ vec3 blue=vec3(.27,.36,.53);
+ vec3 key=normalize(vec3(-.6,.8,.194));
+ float gloss=sandGloss*pow(wet,5.)*(1.-b.g)*(.72+.56*pattern(p*1.67).b);
+ gloss*=mix(1.,.17+.83*smoothstep(.02,.87,soak.r),coast);
+ float mirror=pow(max(0.,dot(reflect(-V,normalize(vec3(.03,.117,1.))),key)),28.);
+ col=mix(col,mix(vec3(.87,.87,.85),blue*.8+gold*direct*(.42+mirror),dusk),gloss*(.085+.54*pow(1.-V.z,2.)));
+ vec4 aux=sampleAt(shore,p,t);
+ // Respect the raised foam geometry where it overlaps a block. The depth
+ // test still lets the part of the stone above the foam occlude the sheet.
+ float h=mix(min(depth,bulk),max(.006,pos.z-elevation(p)),b.g);
+ // The contour alone controls contact. No grain noise or thin-depth test in coverage.
+ float width=clamp(.78*fwidth(dist),.00048,.013);
+ float cover=smoothstep(-width,width,dist);
+ float edge=mix(.00155+.094*dist,h,smoothstep(.025,.084,abs(dist)));
+ vec2 e=vec2(.043,0.);
+ vec2 grad=vec2(sea(p+e).r-sea(p-e).r,sea(p+e.yx).r-sea(p-e.yx).r)/.086;
+ vec2 bend=.142*(pattern(p*.043).ar-.5)+.038*(pattern(p*.14).ra-.5);
+ vec2 waterXY=p+bend;
+ vec3 r=rip(waterXY*.61),r2=rip(mat2(.8,.6,-.6,.8)*(p-bend*.51)*1.42);
+ vec2 micro=(r.xy-.5)*.44+(r2.xy-.5)*.29+.17*(rip(p*4.42+r.xy*.04).xy-.5);
+ vec3 N=normalize(vec3(-grad-micro*power,1.));
+ vec3 D=refract(-V,N,.75);
+ vec2 q=p+D.xy*depth/max(.5,-D.z);
+ float path=max(0.,s.r-elevation(q))/max(.5,-D.z);
+ q=mix(p,q,smoothstep(0.,.08,path));
+ float focus=irradiance(q+grad*.016)-.38;
+ float caustic=sunFocus*smoothstep(.025,.17,path)*(.5+.5*power)*(.45+.55*direct)*(1.-s.g);
+ vec3 bedColor=bottom(q,1.)*(1.+caustic*.75*focus);
+ vec3 transmit=exp(-path*vec3(3.7,1.69,1.15));
+ vec3 deep=mix(vec3(.032,.48,.535),vec3(.025,.182,.215)*(.64+.36*direct),dusk);
+ vec3 water=bedColor*transmit+deep*(1.-transmit);
+ vec3 R=reflect(-V,N);
+ float F=.035+.9*pow(1.-clamp(dot(N,V),0.,1.),4.);
+ vec3 daylight=mix(vec3(.955,.961,.99),vec3(.28,.51,.73),max(R.z,0.));
+ float sun=max(0.,dot(R,mix(normalize(vec3(-.46,.75,.68)),key,dusk)));
+ float haze=exp(-max(R.z,0.)*2.4);
+ vec3 sky=mix(blue*.74,vec3(.77,.48,.34),haze)+direct*gold*pow(sun,9.);
+ water=mix(water,mix(daylight,sky,dusk),F);
+ float gleam=2.4*pow(sun,740.)+.33*pow(sun,98.)+.106*pow(sun,14.);
+ water+=smoothstep(.003,.04,h)*mix(vec3(1.,.96,.81),gold*direct,dusk)*gleam;
+ vec4 raft=sampleAt(coastRaft,p,t);
+ vec2 drift=mix(vel,(raft.ba-.5)*2.56,coast);
+ float phase=fract(t*1.25+pattern(p*.061).a*.33);
+ vec3 film=mix(foamLayer(p,drift,fract(phase+.5),vec2(.42,.27)),
+               foamLayer(p,drift,phase,vec2(0)),.5-.5*cos(6.283185*phase));
+ float f=sea(p+micro*.078).g;
+ float speed=length(vel);
+ float face=smoothstep(.22,.88,length(grad))*smoothstep(.04,.23,bulk)*smoothstep(.07,.62,flow.b+f*.4);
+ // Break up the stretched film on steep fronts using surface height.
+ vec3 breaker=pattern(vec2(p.x,p.y+.84*s.r)*.87+micro*.16).rgb;
+ film=mix(film,breaker,face*.81);
+ f=max(f,face*(.24+.65*breaker.r));
+ float fresh=flow.b;
+ float rim=(1.-smoothstep(.004,.016,h))*smoothstep(.045,.32,f)*power;
+ // Let thinner patches survive briefly at the apex of the wash.
+ float density=f*.65+.20*fresh+.53*rim+.21*(coverage-1.);
+ float bank=(1.-smoothstep(.003,.009,edge))*(1.-b.g)*power*smoothstep(.08,.38,f+.5*speed);
+ density+=.37*bank;
+ float pore=film.x+.18*(film.y-.46)+.19*(film.z-.5);
+ float holes=smoothstep(.614,.667,pore+.435*density);
+ // Use the entire waterline footprint even at zero velocity at the apex.
+ float front=1.-smoothstep(.0065,.021+.009*film.z,h);
+ float strip=1.-smoothstep(.04,.15+.06*film.x,dist);
+ float edgeFoam=coast*max(front,strip)*mix(1.,smoothstep(.04,.25,f),b.g);
+ float foam=max(holes*smoothstep(.054,.29,f),min(1.,fresh*.58+rim*.57));
+ water=mix(water,mix(vec3(.63,.79,.8),vec3(.26,.342,.38)+direct*vec3(.24,.11,.044),dusk),.35*f+.31*fresh);
+ float contact=1.-smoothstep(0.,.024,dist);
+ foam=max(max(foam,bank*.98),edgeFoam);
+ // Foam on water and the layer attached to the bed have different clocks.
+ // Open the holes continuously as the moving sheet drains. On the land
+ // side of the crest the coverage floor stays opaque through the apex.
+ float past=sampleAt(shore,p,t-.25).b*.75-.25;
+ float outgoing=smoothstep(.014,.105,past-dist);
+ float toe=(1.-smoothstep(.012,.064+.045*film.z,dist))*(1.-b.g);
+ float densityWet=.46*f+.36*fresh+.43*raft.r+floatFoam*.83*raft.g;
+ float layer=max(densityWet,.92*toe)+.17*(coverage-1.);
+ float net=(film.x-.43)*1.71+(film.z-.50)*.48+.21*(film.y-.46);
+ float thick=layer+net;
+ float aa=clamp(.47*fwidth(thick),.015,.115);
+ float veil=smoothstep(.19-aa,.52+aa,thick);
+ float closed=smoothstep(.43-aa,.692+aa,thick);
+ float patches=(.17*veil+.83*closed)*smoothstep(.055,.31,layer);
+ float crestCover=max(.98*toe,edgeFoam*(.73+.26*(1.-outgoing)));
+ float mobile=max(crestCover,max(patches,.48*fresh));
+ foam=mix(foam,mobile,coast);
+ foam=clamp(foam*coverage,0.,1.);
+ float lighting=.86+.13*film.z+.06*film.x;
+ // The foam edge blocks skylight on the thin sheet below it.
+ float fringe=smoothstep(.544,.625,pore+.435*density);
+ water*=1.-.24*fringe*smoothstep(.08,.24,f);
+ float spec=pattern(p*3.+film.x*.002-micro*.02).b;
+ float profile=crestInfo.x*smoothstep(-.001,.008,dist);
+ vec2 filmCoord=filmUV*1.26;
+ vec4 cells=pattern(filmCoord);
+ vec4 smallCap=pattern(filmCoord*2.24+vec2(.12,.72));
+ cells.g=mix(cells.g,smallCap.g,.17+.43*smoothstep(.28,.82,cells.r));
+ float pocks=mix(pattern(p*1.42+micro*.018-vel*.03).g,cells.g,profile);
+ water*=1.-.25*rim;
+ vec3 white=vec3(.964,.98,.993)*(.86+.49*(film.y-.41)+.136*(film.z-.5)+.083*max(0.,N.x)+.065*fresh-.12*contact+.08*(film.x-.5))*(.76+.24*b.b);
+ white*=lighting*(1.+.34*(pocks-.45)+.25*(spec-.5)-.1*contact);
+ white+=smoothstep(.67,.89,spec)*.13;
+ float keyDot=clamp(dot(N,key),0.,1.);
+ float scatter=direct*(.56+.42*keyDot);
+ white*=mix(vec3(1.),vec3(.321,.38,.495)+vec3(1.,.685,.437)*scatter,dusk);
+ // Illuminate the actual varying thickness, including cool troughs in shadow.
+ vec3 packN=normalize(frothNormal+vec3(cells.ra-.5,0.)*.34);
+ float keyLight=dot(packN,key);
+ float ridge=smoothstep(-.26,.54,keyLight);
+ float shade=smoothstep(.002,.019,crestInfo.z);
+ float backlight=smoothstep(.004,.028,crestInfo.y);
+ float shine=pow(max(0.,dot(reflect(-V,packN),key)),24.);
+ vec3 body=mix(vec3(.68,.73,.81),vec3(.43,.471,.57),dusk);
+ vec3 warmth=mix(vec3(.41,.405,.34),vec3(.62,.398,.24),dusk);
+ vec3 scattered=body*(1.-.13*shade)+warmth*direct*(.24+.55*ridge+.19*backlight)*(1.-.56*shade);
+ float poresRelief=.93+.60*(cells.g-.47)+.18*(film.y-.46)+.22*(spec-.5);
+ vec3 lit=poresRelief*scattered+.21*direct*shine+.08*smoothstep(.6,.78,cells.g);
+ white=mix(white,lit,profile*.89);
+ vec3 bulb=normalize(mix(vec3(-.46,.75,.68),key,dusk));
+ vec3 bisect=normalize(V+bulb);
+ vec3 sunlightTint=mix(vec3(.94,.96,1.),vec3(1.,.88,.59),dusk)*mix(1.,direct,dusk);
+ vec3 tilt=.76*(packN-vec3(0.,0.,1.));
+ float glitter=flash(filmCoord,bisect,tilt,cells.a)+.53*flash(filmCoord*2.24+vec2(.12,.72),bisect,tilt,cells.r);
+ white+=sparkle*sunlightTint*glitter*profile*1.74*(1.-.83*shade);
+ // A packed population of thin-walled caps. Each one has its own
+ // drainage threshold. Fade the relief when an individual cap is subpixel.
+ vec2 rimUV=filmUV*4.72+.018*cells.ar;
+ vec4 caps=texture2D(capSheet,rimUV);
+ float resolve=1.-smoothstep(.003,.015,max(fwidth(rimUV.x),fwidth(rimUV.y)));
+ float bubbleBand=capDetail*coast*resolve*(1.-b.g)*(1.-smoothstep(.10,.19,dist));
+ // Larger openings occur in local groups as the crest drains.
+ vec4 broadCaps=texture2D(capSheet,filmUV*vec2(2.32,2.64)+.013*cells.ar+.14);
+ float openArea=smoothstep(.43,.79,cells.a+.21*(cells.r-.46)+.18*outgoing);
+ float isolated=smoothstep(.48,.83,openArea+.19*(broadCaps.g-.5));
+ float relief=(caps.b-.5)*(.47+.29*caps.a)-.036*caps.a;
+ float pocket=(broadCaps.b-.5)*.65-.068*broadCaps.a;
+ white*=1.+bubbleBand*mix(relief,pocket,isolated*broadCaps.r);
+ float glint=smoothstep(.77,.99,caps.b)*smoothstep(.38,.85,caps.g);
+ white+=.29*glint*bubbleBand*sunlightTint*sparkle;
+ water=mix(water,white,foam);
+ // Backwash exposes the wet sand. A thin moving film pulls away
+ // first while islands of foam remain fixed to the bed and drain.
+ float tail=outgoing*smoothstep(-.03,.028,past)*(1.-smoothstep(.0,.095,-dist))*coast;
+ float deposit=customBed>.5 && power>.6?bedState.a:aux.a;
+ // Keep the large patches in sand coordinates. Small rims pull a few
+ // millimetres downhill as the reflective skin drains out from beneath them.
+ vec2 rest=p-vec2(.001,.006)*soak.r;
+ vec4 pools=pattern(p*vec2(.143,.218)+vec2(.41,.15));
+ vec2 warp=.051*(pools.ar-.5);
+ vec4 clusters=pattern((p+warp)*vec2(.38,.55)+vec2(.137,.253));
+ vec2 poreUV=rest*1.39+.018*clusters.ar;
+ vec4 pores=pattern(poreUV);
+ vec4 bubbles=pattern(rest*3.21);
+ float settling=soak.b*(1.-soak.r);
+ vec4 gaps=pattern(p*vec2(.32,.187)+.069*(pools.ra-.5)+vec2(.318,.462));
+ float field=.30*clusters.r+.15*pores.r+.17*clusters.a+.08*bubbles.g
+             +.2*pools.a+.1*pools.r-.035*settling;
+ field+=.31*(gaps.a-.5)+.12*(pools.r-.45);
+ // Large gaps open before the last narrow bubble chains collapse.
+ float support=field+.404*deposit+.128*(1.-breakup);
+ float sheet=smoothstep(.736,.799,support);
+ float strands=smoothstep(.717,.837,support+.26*(pores.r-.43)+.085*(bubbles.g-.47));
+ float residue=max(sheet,.87*strands)*smoothstep(.13,.42,deposit);
+ float thread=min(amount,1.)*tail*smoothstep(.43,.62,field+.14*tail);
+ float lace=smoothstep(.17,.39,pores.r+.32*(clusters.a-.5)+.20*(bubbles.g-.5));
+ float held=max(residue*(.74+.25*deposit)*mix(.49,1.,lace),thread*.82)*(1.-b.g);
+ // Settled bubbles use sand coordinates, including under the last thin
+ // veil of backwash. A receding film leaves ragged rafts and isolated caps.
+ vec2 fixedUV=rest*4.18+vec2(.27,.15)+.019*(pools.ar-.5);
+ vec4 leftCaps=texture2D(capSheet,fixedUV);
+ float resolved=1.-smoothstep(.002,.011,max(fwidth(fixedUV.x),fwidth(fixedUV.y)));
+ float capLife=smoothstep(-.075,.075,.94*deposit+.56*(field-.46)-leftCaps.g);
+ float remnant=smoothstep(.05,.4,deposit)*smoothstep(.42,.73,support);
+ float capMask=capDetail*coast*(1.-b.g);
+ float fringeCaps=capLife*leftCaps.r*remnant*resolved;
+ float joining=smoothstep(.30,.76,support+.04*(pores.a-.5));
+ float chains=remnant*joining*smoothstep(.29,.72,pores.r+.18*bubbles.g);
+ held=mix(held,max(held,clamp(.84*fringeCaps+.49*chains,0.,1.)*(1.-b.g)),min(capMask,1.));
+ // Draw a narrow fringe of stranded bubbles outside the smooth wet contour.
+ float laceTip=smoothstep(-.012,.001,dist)*(1.-smoothstep(-.002,.002,dist));
+ float lipCaps=(.08+.87*leftCaps.r)*smoothstep(.23,.56,pores.r+.23*clusters.a);
+ held=max(held,min(1.,capMask*laceTip*lipCaps*coverage));
+ vec3 oldFoam=mix(vec3(.79,.815,.84),vec3(.335,.402,.536)+direct*vec3(.53,.358,.232),dusk);
+ oldFoam*=.78+.36*bubbles.g+.32*(pores.g-.45)+.12*clusters.a+.08*(pores.r-.5);
+ oldFoam*=.876+.43*(pores.g-.44)+.22*(clusters.r-.38)+.09*sheet;
+ vec3 settleTilt=vec3(.03,.117,0.)+vec3(clusters.ar-.5,0.)*(.32+.42*soak.r);
+ float residualGlint=flash(poreUV,bisect,settleTilt,clusters.a);
+ oldFoam+=sparkle*sunlightTint*(.19+.67*soak.r+.29*deposit)*residualGlint;
+ oldFoam*=1.+capMask*resolved*(.64*(leftCaps.b-.5)-.047*leftCaps.a);
+ float halo=smoothstep(.67,.757,support)*smoothstep(.09,.36,deposit);
+ // A thinning sheet reveals anchored bubble patches on the wet side too.
+ // Fade to mobile foam in deeper water. Incoming waves still cover the bed.
+ float slip=separation*coast*outgoing*(1.-b.g)*(1.-smoothstep(.006,.073+.029*clusters.a,dist));
+ water=mix(water,mix(col*.79+sky*.19,oldFoam,held),slip*.93);
+ col*=1.-.12*halo*(1.-held);
+ float skim=coast*(1.-b.g)*smoothstep(.14,.65,deposit);
+ col=mix(col,col*.72+sky*.29,max(tail,skim*(.34+.58*soak.r)));
+ col=mix(col,oldFoam,held);
+ col*=1.-mix(.16,.085,coast)*contact*smoothstep(-.014,.0,dist)*power*(1.-slip);
+ col=mix(col,water,cover);
+ gl_FragColor=vec4(col,1.);
+}`
+async function main(){
+ const renderer=new T.WebGLRenderer({antialias:true,preserveDrawingBuffer:true})
+ document.body.append(renderer.domElement)
+ const camera=new T.PerspectiveCamera(40,1,.03,50),scene=new T.Scene()
+ const U={closeGrid:{value:0},t:{value:0},dusk:{value:1},power:{value:1},state:{value:null},current:{value:null},shore:{value:null},receiver:{value:null}}
+ for(const [k,b64] of Object.entries(data)){
+ const blob=await (await fetch('data:image/png;base64,'+b64)).blob()
+ const tex=new T.Texture(await createImageBitmap(blob,{premultiplyAlpha:'none',colorSpaceConversion:'none'}))
+ tex.generateMipmaps=false;tex.minFilter=T.LinearFilter;tex.needsUpdate=true
+ if(k==="sediment"){tex.generateMipmaps=true;tex.minFilter=T.LinearMipmapLinearFilter;tex.anisotropy=4}
+ if(k==="detail"||k==="domes"||k==="bubbles"){tex.generateMipmaps=true;tex.wrapS=tex.wrapT=T.RepeatWrapping;tex.minFilter=T.LinearMipmapLinearFilter;tex.anisotropy=4}
+ U[k]={value:tex}
+ }
+ U.capSheet=U.bubbles
+ const bytes=Uint8Array.from(atob(/*ROCKS*/),c=>c.charCodeAt(0))
+ const count=new DataView(bytes.buffer).getUint32(0,true)
+ const vertices=new T.InterleavedBuffer(new Float32Array(bytes.buffer,4,count*4),4)
+ const blocks=new T.BufferGeometry()
+ blocks.setAttribute('position',new T.InterleavedBufferAttribute(vertices,3,0))
+ blocks.setAttribute('tint',new T.InterleavedBufferAttribute(vertices,1,3))
+ blocks.setIndex(new T.BufferAttribute(new Uint32Array(bytes.buffer,4+16*count),1))
+ blocks.computeVertexNormals()
+ scene.add(new T.Mesh(blocks,new T.ShaderMaterial({uniforms:U,vertexShader:rockVS,fragmentShader:rockFS})))
+ scene.add(new T.Mesh(new T.PlaneGeometry(15.6,9.2,1024,608),new T.ShaderMaterial({uniforms:U,vertexShader:vs,fragmentShader:fs})))
+ // Thin lens approximation for the near views, using linear camera depth.
+ const target=new T.WebGLRenderTarget(1,1,{depthTexture:new T.DepthTexture(1,1)})
+ const post=new T.Scene(),ortho=new T.OrthographicCamera(-1,1,1,-1,0,1)
+ const optics={colorMap:{value:target.texture},zMap:{value:target.depthTexture},focus:{value:1},size:{value:new T.Vector2()}}
+ post.add(new T.Mesh(new T.PlaneGeometry(2,2),new T.ShaderMaterial({uniforms:optics,
+ vertexShader:`varying vec2 v; void main(){v=uv;gl_Position=vec4(position.xy,0.,1.);}`,
+ fragmentShader:`varying vec2 v; uniform sampler2D colorMap,zMap; uniform vec2 size; uniform float focus;
+ void main(){
+ float z=texture2D(zMap,v).x;
+ float dist=1.5/(50.-z*49.97);
+ float coc=clamp((abs(1.-focus/dist)-.055)*.017,0.,.007);
+ vec3 col=texture2D(colorMap,v).rgb;
+ if(coc>.00032){
+ vec2 a=vec2(.91,.416);
+ for(int i=0;i<32;i++){
+ a=mat2(-.73737,.67549,-.67549,-.73737)*a;
+ col+=texture2D(colorMap,v+a*coc*sqrt((float(i)+.5)/32.)*size.y/size).rgb;
+ }
+ col/=33.;
+ }
+ gl_FragColor=vec4(col*(1.-.19*dot(v-.5,v-.5)),1.);
+ }` })))
+ const buttons=document.querySelectorAll('footer button'),bar=document.querySelector('footer input')
+ const lighting=document.querySelector("#light"),playback=buttons[buttons.length-1]
+ const settings=initControls(U,()=>draw())
+ let lake=false,air=false,play=!location.search,time=0,last=performance.now()
+ function draw(l=lake,a=air,t=time,drift=0){
+ if(l!==lake)settings.setLake(l)
+ lake=l;air=a;time=t;bar.value=t
+ U.state.value=l?U.lake.value:U.coast.value;U.power.value=l?.57:1;U.t.value=t
+ U.shore.value=l?U.lakeShore.value:U.coastShore.value
+ U.receiver.value=l?U.lakeSun.value:U.coastSun.value
+ U.current.value=l?U.lakeFlow.value:U.coastFlow.value
+ U.closeGrid.value=a===4||a===2||a===6?1:0
+ const shift=drift*.25
+ camera.fov=[32,40,26,33,25,32,16][+a]*Math.min(1.,1.83/camera.aspect);camera.up.set(0,0,1)
+ if(+a===1){const x=shift-(camera.aspect<1?.73:0);camera.position.set(x,.65,10.3);camera.lookAt(x,.66,0)}
+ else if(a===6){
+   const f=t*16, ys=track[+l], y=T.MathUtils.lerp(ys[Math.floor(f)%128],ys[(Math.floor(f)+1)%128],f%1)
+   camera.position.set(.47+shift*.35,-1.18,.212)
+   camera.lookAt(.25+shift*.35,-.49,.048)
+   optics.focus.value=new T.Vector3(.25+shift*.35,y,.012-.117*(y+.17)).sub(camera.position).dot(camera.getWorldDirection(new T.Vector3()))
+ }
+ else if(a===5){camera.position.set(-.69+shift,-.57,2.51);camera.lookAt(-.69+shift,-.015,0)}
+ else if(a===2){camera.position.set(.92+shift,-1.41,.52);camera.lookAt(.24+shift,-.41,.03)}
+ else if(a===4){camera.position.set(.53+shift*.48,-1.02,.32);camera.lookAt(.26+shift*.48,l?-.19:-.45,.047)}
+ else if(a===3){camera.position.set(-.69+shift,-.83,1.97);camera.lookAt(-1.77+shift,.61,.095)}
+ else{camera.position.set( .65+shift,-2.32,2.32);camera.lookAt((camera.aspect<1?-1.08:-.56)+shift,.37,0)}
+ camera.updateProjectionMatrix()
+ if(a===4||a===2||a===6){
+   renderer.getDrawingBufferSize(optics.size.value)
+   target.setSize(optics.size.value.x,optics.size.value.y)
+   if(a!==6)optics.focus.value=a===4?(l?.89:.68):1.26
+   renderer.setRenderTarget(target)
+   renderer.render(scene,camera)
+   renderer.setRenderTarget(null)
+   renderer.render(post,ortho)
+ }else renderer.render(scene,camera)
+ buttons.forEach((b,i)=>b.classList.toggle('active',i==+l||i==2+(+a)))
+ lighting.textContent=U.dusk.value?'Sunset':'Daylight'
+ lighting.setAttribute('aria-label','Light: '+lighting.textContent+'. Toggle lighting')
+ playback.textContent=play?'Pause':'Play'
+ }
+ onresize=()=>{renderer.setSize(innerWidth,innerHeight);camera.aspect=innerWidth/innerHeight;draw()}
+ onresize()
+ buttons.forEach((b,i)=>b.onclick=()=>{if(b===lighting)U.dusk.value=1-U.dusk.value;if(b===playback)play=!play;draw(i<2?!!i:lake,i>=2&&b!==lighting&&b!==playback?i-2:air)})
+ bar.oninput=()=>{play=false;draw(lake,air,+bar.value)}
+ function tick(now){if(play)draw(lake,air,(time+(now-last)*.001*settings.speed())%8);last=now;requestAnimationFrame(tick)}
+ requestAnimationFrame(tick)
+ window.draw=draw
+}
+main()
+</script>
