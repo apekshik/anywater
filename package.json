@@ -1,6 +1,7 @@
 {
   "name": "anywater",
   "version": "0.1.0",
+  "license": "MIT",
   "private": true,
   "description": "Ocean studies for Three.js, Blender and Unreal Engine",
   "scripts": {

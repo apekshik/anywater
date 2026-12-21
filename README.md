@@ -56,6 +56,12 @@ The three filmed views share the near-field displacement, whitecap history and s
 
 The [transfer check](verification/surface.json) measured a maximum height error of 1.38 cm at sampled vertices. The [camera check](verification/camera.json) measures projected coordinates, not visual similarity. The [build guide](BUILD.md) explains how to repeat them.
 
+## License
+
+AnyWater's original source code and documentation are available under the [MIT License](LICENSE).
+
+Third-party code, models, recordings and logos retain their own terms. See the [third-party notices](NOTICES.md), [model and audio credits](film/encounter/README.md) and [field recording credits](film/recordings/README.md).
+
 ## Credits
 
 The browser ocean comes from the author's FPS project, [glory-or-death](https://github.com/apekshik/glory-or-death/blob/2d8aae2e7b09f4c605b950ff10f2d75d5a7905d3/web/src/sea.js). It includes work from Ultra Water by Humpalumps and Hash without Sine by Dave Hoskins. See [third-party notices](NOTICES.md).
